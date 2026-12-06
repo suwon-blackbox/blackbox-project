@@ -1,7 +1,20 @@
-# Stage 간 연결 규격 (초안 v0)
+# Stage 간 연결 규격 (v1 — 코드 반영됨, B 확인 전)
 
 Stage별로 따로 개발하더라도 **이 문서의 형식만 지키면 8주차 통합 때 그대로 붙는다.**
 형식을 바꿔야 하면 PR로 이 문서를 먼저 고치고, 두 사람이 모두 확인한 뒤 코드를 바꾼다.
+
+## v0 → v1 변경 (2026-12-06 코드 반영, B 확인 필요)
+
+| # | 바꾸는 것 | 이유 | 영향 |
+|---|---|---|---|
+| 1 | 공통 캐시에 **`motion.npz`**(프레임 단위 화면 움직임·충격 신호·소실점) 추가 → 1-4절 | 충돌 순간 화면 전체가 튄다 = Stage 2 충돌 시점의 가장 강한 단서. `flow.npz`는 0.1초 평균이라 순간 신호가 흐려진다 | B: 전처리에 추가. `cache_version` 0 → 1 |
+| 2 | **실행 순서를 Stage 3 → Stage 2로**, Stage 2가 Stage 3 출력도 받음 → 0-1절 | 충돌 직전 내 차가 급감속·조향했는지가 "피할 공간"·고의 판단의 근거 | `pipeline.py` 순서와 Stage 2 `predict()` 인자 |
+| 3 | **`lanes.csv` 보류**, 소실점 기준 "내 차 진행 영역"으로 대신 → 1-5절 | 차선 모델은 야간·비·교차로에서 자주 실패하고 형식도 미정. 진입 판단에 필요한 건 "내 앞 공간에 들어왔나" | Stage 2 베이스라인이 차선 모델 없이 동작 |
+| 4 | Stage 2·3 평가에 **재촬영 영상 견고성 점검** 추가 → 3절 | 재녹화 영상이 들어와도 Stage 2·3은 답을 내야 하는데, 원본으로만 학습하면 성능이 떨어질 수 있음 | 평가 스크립트에 `source=recapture` 결과를 따로 보고 |
+
+Stage 2 모델 방식도 함께 제안한다 (형식이 아니라 방법이라 강제하지 않음): 라벨이 200건뿐이므로 **규칙으로 후보 시점을 뽑고(충격 신호 최고점, 상대 bbox 급확대, 진행 영역 첫 겹침) 작은 분류기가 후보 중 하나를 고르는** 2단계 구조. "항상 75프레임" 베이스라인과의 비교는 그대로 유지한다.
+
+영상 하나로 세 출력을 한 번에 내는 end-to-end 모델은 검토했으나 채택하지 않는다. 세 Stage의 정답 출처(재촬영 / AI Hub 직접 라벨 / comma2k19)가 달라 함께 학습할 데이터가 없고, 8GB GPU·60분 제한에서 무겁다.
 
 ## 역할 (2명 기준)
 
@@ -17,12 +30,16 @@ GPU가 있는 곳과 하는 일을 맞췄다. 아래 표의 "담당" 열은 이 
 
 ```
 영상 ──▶ 공통 전처리 (B) ──▶ data/cache/<source>/<video_id>/
+                              meta.json · tracks.csv · flow.npz · motion.npz (v1)
                                           │
-              ┌───────────────────────────┼───────────────────────────┐
-              ▼                           ▼                           ▼
-     Stage 1 (A, 원본 영상 직접)   Stage 2 (B, tracks, lanes)   Stage 3 (A, flow)
-              │                           │                           │
-              └───────────────▶ 최종 출력 JSON (1영상 = 1파일) ◀───────┘
+              ┌───────────────────────────┴──────────────┐
+              ▼                                          ▼
+     Stage 1 (A, 원본 영상 직접)              Stage 3 (A, flow, motion)
+              │                                          │ 거동 결과
+              │                                          ▼
+              │                              Stage 2 (B, tracks, motion, Stage 3 결과)
+              │                                          │
+              └──────────▶ 최종 출력 JSON (1영상 = 1파일) ◀┘
 ```
 
 ## 0. 공통 약속
@@ -37,13 +54,26 @@ GPU가 있는 곳과 하는 일을 맞췄다. 아래 표의 "담당" 열은 이 
 | 결측 | 값이 없으면 `null` (JSON) / 빈칸 (CSV). 0이나 -1로 채우지 않는다 | 0이 실제 값일 수 있음 |
 | video_id | 확장자 뺀 파일 이름. comma2k19는 `route|segment` → `route_segment` | 폴더 이름에 `|` 사용 불가 |
 
+## 0-1. Stage 실행 순서와 의존 관계 (v1 제안)
+
+| 순서 | 단계 | 입력 | 비고 |
+|---|---|---|---|
+| 1 | 공통 전처리 | 원본 영상 | 캐시가 있으면 건너뜀 |
+| 2 | Stage 1 | 원본 영상 | 다른 Stage와 무관. 결과를 다른 Stage에 넘기지 않는다 |
+| 3 | Stage 3 | `flow.npz`, `motion.npz` | `motion.jolt`가 큰 구간(충돌 직후)은 광류를 믿기 어려우므로 참고 가능 |
+| 4 | Stage 2 | `tracks.csv`, `motion.npz`, **Stage 3 출력** | Stage 3 출력은 최종 JSON의 `stage3` 형식 그대로 (`long`, `lat`, `p_long`, `p_lat`) |
+
+- 순환 의존을 만들지 않는다: **Stage 3은 Stage 2 결과를 받지 않는다.** 충돌 시점이 필요하면 `motion.jolt`를 직접 쓴다
+- Stage 2를 학습할 때도 Stage 3 출력을 입력으로 쓰려면, Stage 3 모델로 학습 영상 전체를 한 번 추론해 저장해 둔다 (정답이 아니라 **예측값**을 써야 추론 때와 조건이 같다)
+- 인터페이스: `Stage2Predictor.predict(video, cache_dir, stage3: dict)` — `src/pipeline.py`의 `run_video()`가 이 순서로 부른다
+
 ## 코드로 구현된 부분
 
 이 문서의 규칙은 `src/common/`에 코드로 들어 있다. **직접 구현하지 말고 이 모듈을 쓴다.**
 
 - `src/common/video.py` — `open_video()`, `open_comma_segment()`: 프레임별 시각(`times`), `frame_at(t)`, `iter_frames(start_t, end_t)`.
   comma의 날 HEVC는 OpenCV가 fps를 25로 잘못 읽으므로 반드시 `frame_times`로 연다 (안 주면 에러)
-- `src/common/cache.py` — `write_meta/read_meta`, `write_tracks/read_tracks`, `write_flow/read_flow`, `time_bins()`.
+- `src/common/cache.py` — `write_meta/read_meta`, `write_tracks/read_tracks`, `write_flow/read_flow`, `write_motion/read_motion`, `time_bins()`, `vanishing_point()`, `ego_corridor()`.
   쓰고 읽을 때 형식·버전을 검사해서 틀리면 바로 에러를 낸다
 - `src/common/output.py` — `validate_output()`: 최종 출력 JSON 검사 (`write_output()`이 쓰기 전에 자동으로 부른다)
 - `src/pipeline.py` — 영상 1개 → 세 Stage → 출력 JSON. Stage별 예측기를 `PREDICTORS`에 등록하고 `configs/pipeline.yaml`에서 고른다
@@ -58,7 +88,7 @@ B의 4060 PC에서 한 번 만들고 A는 이 폴더만 받는다. 원본 영상
 
 ```json
 {
-  "cache_version": 0,
+  "cache_version": 1,
   "video_id": "sample_001",
   "source": "aihub",
   "split_ours": "train",
@@ -87,7 +117,7 @@ B의 4060 PC에서 한 번 만들고 A는 이 폴더만 받는다. 원본 영상
 | `x`, `y`, `w`, `h` | float | bbox (원본 픽셀) |
 | `score` | float | 검출 신뢰도 0~1 |
 
-### 1-3. `flow.npz` — 화면 움직임 (Stage 3가 사용)
+### 1-3. `flow.npz` — 화면 움직임 (Stage 3가 사용, 0.1초 구간)
 
 광류는 연속 두 프레임 사이에서 계산한 뒤 **초당 값으로 나누고 0.1초 구간으로 다시 모은다.**
 그래야 15fps와 20fps 영상이 같은 입력이 된다.
@@ -104,11 +134,35 @@ B의 4060 PC에서 한 번 만들고 A는 이 폴더만 받는다. 원본 영상
 - 계산 해상도는 가로 480px로 줄여서 한다 (속도). 단위가 화면 너비 기준이라 결과는 같다
 - 차량 bbox 영역은 광류 통계에서 뺀다 (다른 차의 움직임이 내 차 움직임으로 보이지 않게)
 
-### 1-4. `lanes.csv` — 차선 (Stage 2가 사용, 형식 미정)
+### 1-4. `motion.npz` — 프레임 단위 움직임·충격 신호 (v1 제안, Stage 2·3이 사용)
 
-B가 차선 모델을 정한 뒤 이 절을 채운다. 최소한 `frame, t, lane_id, side(left/right)`와 점 좌표는 들어가야 한다.
+`flow.npz`와 같은 광류 계산에서 나오지만 **0.1초로 모으지 않고 프레임마다** 저장한다. 충돌 순간의 흔들림처럼 1~2프레임짜리 신호를 살리기 위해서다.
+값 `i`는 프레임 `i-1` → `i` 사이의 움직임이다 (프레임 0은 `valid=False`).
 
-### 1-5. Stage 1은 캐시를 쓰지 않는다
+| 키 | shape | 설명 |
+|---|---|---|
+| `frame` | `(N,)` int | 원본 프레임 번호 0 … N-1 |
+| `t` | `(N,)` | 초 (`meta`의 프레임 시각과 같음) |
+| `dx`, `dy` | `(N,)` | 화면 전체 평균 이동. 단위: 화면 너비 / 초 (`flow.npz`와 같음). 차량 bbox 영역 제외 |
+| `mag` | `(N,)` | 평균 이동 크기 `sqrt(dx² + dy²)` |
+| `jolt` | `(N,)` | **충격 신호** = `‖(dx, dy)[i] − (dx, dy)[i-1]‖` × fps. 화면이 갑자기 튀면 커진다 |
+| `foe` | `(N, 2)` | 소실점(Focus of Expansion) `(x/width, y/height)`, 0~1. 전진 움직임이 작아 못 구하면 `NaN` |
+| `valid` | `(N,)` bool | 계산 실패·장면 전환은 False |
+
+- `jolt`는 계산식이 단순한 v1 정의다. Stage 2 베이스라인에서 써 보고 부족하면 고주파 성분 등으로 바꾸되, 바꾸면 `cache_version`을 올린다
+- `cache_version`은 1이다 (v0 캐시는 읽을 때 에러 → 다시 생성). 코드: `src/common/cache.py`의 `motion_from_global()`(dx·dy에서 mag·jolt 계산), `write_motion/read_motion`
+
+### 1-5. 차선 대신 "내 차 진행 영역" (v1 제안, Stage 2가 사용)
+
+v0의 `lanes.csv`(차선 모델, 형식 미정)는 **보류**한다. 대신 Stage 2가 `motion.npz`의 소실점으로 진행 영역을 직접 만든다. 캐시 파일은 따로 두지 않는다.
+
+- 소실점: 영상 전체 `foe`의 중앙값 (`NaN` 제외). 구할 수 없으면 `(0.5, 0.45)` — `cache.vanishing_point()`
+- 진행 영역: 화면 아래 끝 가운데에서 소실점으로 좁아지는 사다리꼴 — `cache.ego_corridor()`. 아래 폭·위 폭 비율(기본 0.6 / 0.04)은 B가 AI Hub train 영상으로 정하고 `configs/`에 적는다
+- "진입" = 상대 차 bbox 아래 변이 진행 영역에 처음 겹친 순간 (베이스라인 **예측** 정의)
+- **정답 라벨의 정의는 바뀌지 않는다.** `entry_frame` 정답은 [labeling_guide.md](labeling_guide.md) 기준(사람이 보고 차선을 넘는 프레임)이고, 진행 영역은 모델이 그 순간을 추정하는 방법일 뿐이다. 이미 한 라벨링은 그대로 쓴다
+- 이 방식으로 진입 시점·방향 성능이 부족하다는 결과가 나오면 그때 차선 모델을 다시 검토하고 `lanes.csv` 형식을 정한다
+
+### 1-6. Stage 1은 캐시를 쓰지 않는다
 
 **재녹화 흔적(모아레)은 고주파 무늬라 해상도를 줄이거나 JPEG로 저장하면 사라진다.**
 Stage 1은 원본 영상에서 직접 프레임을 읽고, 저장이 필요하면 원본 해상도 PNG로만 저장한다.
@@ -146,10 +200,16 @@ Stage 1은 원본 영상에서 직접 프레임을 읽고, 저장이 필요하�
   - Stage 1: 항상 다수 클래스
   - Stage 2: **항상 75프레임(5초)** — AI Hub 클립이 사고 시점 앞뒤 5초로 잘려 있어서 강한 베이스라인이다
   - Stage 3: 항상 `정속·직진`
+- **재촬영 영상 견고성 점검 (v1 제안)**: Stage 2·3은 재녹화 영상이 들어와도 답을 내야 한다. 원본 test 영상 일부를 재촬영한 `source=recapture` 영상에서 Stage 2·3을 돌려 **원본 결과와 따로** 보고한다
+  - Stage 2: 같은 영상의 원본·재촬영 정답이 같으므로 시점 오차를 그대로 비교
+  - Stage 3: 정답이 없으므로 원본 영상 예측과의 일치율로 본다
+  - 차이가 크면 학습 때 재녹화 흉내 증강(테두리, 원근 왜곡, 모아레, 흔들림)을 넣는다
 
 ## 결정할 것 (1주차 회의)
 
 - [ ] 검출 모델 (YOLO 크기)과 `cls` 목록 확정
-- [ ] 차선 모델과 `lanes.csv` 형식 (Stage 2)
+- [x] ~~차선 모델과 `lanes.csv` 형식 (Stage 2)~~ → v1에서 보류, 1-5절 진행 영역으로 대신 (B 확인 필요)
+- [ ] **v1 제안 확인 (B)**: `motion.npz` 추가와 `cache_version` 1, Stage 3 → Stage 2 실행 순서, 재촬영 견고성 점검
+- [ ] 진행 영역 사다리꼴 비율 (B, AI Hub train으로 결정)
 - [ ] 광류 방식: OpenCV Farneback vs RAFT-small (속도 측정 후)
 - [ ] Stage 2 평가 허용 오차 (±3프레임 = 0.2초 제안)

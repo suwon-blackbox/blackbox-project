@@ -1,6 +1,6 @@
 """공통 전처리 캐시 읽기·쓰기 (docs/interfaces.md 1절).
 
-폴더: <cache_dir>/<source>/<video_id>/{meta.json, tracks.csv, flow.npz}
+폴더: <cache_dir>/<source>/<video_id>/{meta.json, tracks.csv, flow.npz, motion.npz}
 형식을 바꾸면 CACHE_VERSION 을 올리고 docs/interfaces.md 를 같이 고친다.
 읽을 때 버전이나 형식이 다르면 바로 에러를 내서, 서로 다른 형식이 조용히 섞이지 않게 한다.
 """
@@ -14,12 +14,14 @@ import pandas as pd
 from src.common.paths import PROJECT_ROOT, load_paths
 from src.common.video import Video
 
-CACHE_VERSION = 0
+CACHE_VERSION = 1  # v1: motion.npz 추가
 SOURCES = ("aihub", "comma2k19", "recapture")
 TRACK_COLUMNS = ["frame", "t", "track_id", "cls", "x", "y", "w", "h", "score"]
 TRACK_CLASSES = {"vehicle", "two_wheeler", "bicycle", "pedestrian"}
 FLOW_KEYS = {"t", "grid", "divergence", "curl", "mean_dx", "valid"}
 FLOW_BIN_SEC = 0.1
+MOTION_KEYS = {"frame", "t", "dx", "dy", "mag", "jolt", "foe", "valid"}
+DEFAULT_FOE = (0.5, 0.45)  # 소실점을 못 구할 때 (x/width, y/height)
 
 
 class CacheFormatError(ValueError):
@@ -126,3 +128,77 @@ def time_bins(duration_sec: float, bin_sec: float = FLOW_BIN_SEC) -> np.ndarray:
     """0.1초 구간 시작 시각 0.0, 0.1, … (마지막 구간이 영상 끝을 넘지 않게)."""
     k = int(np.floor(duration_sec / bin_sec + 1e-9))
     return np.round(np.arange(k) * bin_sec, 6)
+
+
+# ---------- motion.npz (프레임 단위 움직임·충격 신호·소실점) ----------
+
+def motion_from_global(times: np.ndarray, dx: np.ndarray, dy: np.ndarray, foe: np.ndarray,
+                       valid: np.ndarray, fps: float) -> dict[str, np.ndarray]:
+    """프레임별 전체 평균 이동(dx, dy)에서 mag·jolt를 계산해 motion.npz 배열을 만든다.
+
+    값 i는 프레임 i-1 → i 사이 움직임이라 프레임 0은 valid=False 로 둔다.
+    jolt[i] = ‖(dx,dy)[i] − (dx,dy)[i-1]‖ × fps. 앞뒤 프레임 중 하나라도 무효면 0.
+    """
+    dx, dy = np.asarray(dx, float), np.asarray(dy, float)
+    valid = np.asarray(valid, bool).copy()
+    n = len(dx)
+    if n:
+        valid[0] = False
+    mag = np.hypot(dx, dy)
+    jolt = np.zeros(n)
+    if n > 1:
+        jolt[1:] = np.hypot(np.diff(dx), np.diff(dy)) * fps
+        jolt[1:][~(valid[1:] & valid[:-1])] = 0.0
+    return {"frame": np.arange(n), "t": np.asarray(times, float), "dx": dx, "dy": dy, "mag": mag,
+            "jolt": jolt, "foe": np.asarray(foe, float).reshape(n, 2), "valid": valid}
+
+
+def write_motion(folder: Path, **arrays: np.ndarray) -> None:
+    validate_motion(arrays)
+    np.savez_compressed(folder / "motion.npz", **arrays)
+
+
+def read_motion(folder: Path) -> dict[str, np.ndarray]:
+    read_meta(folder)
+    with np.load(folder / "motion.npz") as f:
+        arrays = {k: f[k] for k in f.files}
+    validate_motion(arrays)
+    return arrays
+
+
+def validate_motion(arrays: dict[str, np.ndarray]) -> None:
+    missing = MOTION_KEYS - set(arrays)
+    if missing:
+        raise CacheFormatError(f"motion에 없는 키: {sorted(missing)}")
+    n = len(arrays["frame"])
+    for key in MOTION_KEYS - {"foe"}:
+        if arrays[key].shape != (n,):
+            raise CacheFormatError(f"motion['{key}'] shape {arrays[key].shape} ≠ ({n},)")
+    if arrays["foe"].shape != (n, 2):
+        raise CacheFormatError(f"motion['foe'] shape {arrays['foe'].shape} ≠ ({n}, 2)")
+    if not np.array_equal(arrays["frame"], np.arange(n)):
+        raise CacheFormatError("motion['frame']은 0부터 빠짐없이 1씩 늘어야 함 (프레임마다 1행)")
+    foe = arrays["foe"][~np.isnan(arrays["foe"]).any(axis=1)]
+    if foe.size and ((foe < 0) | (foe > 1)).any():
+        raise CacheFormatError("motion['foe']는 0~1 (화면 너비·높이 비율) 또는 NaN")
+
+
+def vanishing_point(motion: dict[str, np.ndarray]) -> tuple[float, float]:
+    """영상 전체 소실점 = 유효 프레임 foe의 중앙값. 못 구하면 DEFAULT_FOE."""
+    foe = motion["foe"][motion["valid"]]
+    foe = foe[~np.isnan(foe).any(axis=1)]
+    if not len(foe):
+        return DEFAULT_FOE
+    x, y = np.median(foe, axis=0)
+    return float(x), float(y)
+
+
+def ego_corridor(foe: tuple[float, float], bottom_width: float = 0.6, top_width: float = 0.04,
+                 ) -> np.ndarray:
+    """내 차 진행 영역 사다리꼴 (화면 비율 좌표, 시계 방향 4점: 좌하, 좌상, 우상, 우하).
+
+    화면 아래 끝 가운데에서 소실점으로 좁아진다. 폭 비율은 B가 AI Hub train으로 정해 configs/에 적는다.
+    """
+    fx, fy = foe
+    return np.array([[0.5 - bottom_width / 2, 1.0], [fx - top_width / 2, fy],
+                     [fx + top_width / 2, fy], [0.5 + bottom_width / 2, 1.0]])
