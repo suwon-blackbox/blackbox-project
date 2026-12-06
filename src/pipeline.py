@@ -3,9 +3,12 @@
 각 Stage는 predict()만 맞추면 갈아 끼울 수 있다. 지금은 모두 베이스라인이고,
 모델이 준비되면 PREDICTORS에 등록하고 configs/pipeline.yaml 에서 이름만 바꾼다.
 
-    Stage1Predictor.predict(video)            -> {"label", "prob_rebroadcast"}
-    Stage2Predictor.predict(video, cache_dir) -> {"collision", "entry", "entry_side", "avoidable_space", "opponent"}
-    Stage3Predictor.predict(video, cache_dir) -> {"long": [...], "lat": [...], "p_long": [...], "p_lat": [...]}
+    Stage1Predictor.predict(video)                    -> {"label", "prob_rebroadcast"}
+    Stage3Predictor.predict(video, cache_dir)         -> {"long": [...], "lat": [...], "p_long": [...], "p_lat": [...]}
+    Stage2Predictor.predict(video, cache_dir, stage3) -> {"collision", "entry", "entry_side", "avoidable_space", "opponent"}
+
+실행 순서는 Stage 1 → Stage 3 → Stage 2 (docs/interfaces.md 0-1절).
+Stage 2는 Stage 3 출력(위 dict 그대로)을 입력으로 받고, Stage 3은 Stage 2 결과를 받지 않는다.
 """
 import time
 from pathlib import Path
@@ -23,7 +26,7 @@ class Stage1Majority:
 
 class Stage2Middle:
     """베이스라인: 충돌 = 영상 가운데. AI Hub 10초 클립이면 5.0초(75프레임). 진입 없음."""
-    def predict(self, video: Video, cache_dir: Path | None) -> dict:
+    def predict(self, video: Video, cache_dir: Path | None, stage3: dict) -> dict:
         t = video.duration_sec / 2
         frame = video.frame_at(t)
         return {"collision": {"t": round(float(video.times[frame]), 4), "frame": frame, "confidence": 0.0},
@@ -66,8 +69,8 @@ def run_video(video: Video, video_id: str, predictors: dict, cache_dir: Path | N
 
     timed("preprocess", preprocess, video, cache_dir)
     s1 = timed("stage1", predictors["stage1"].predict, video)
-    s2 = timed("stage2", predictors["stage2"].predict, video, cache_dir)
     s3 = timed("stage3", predictors["stage3"].predict, video, cache_dir)
+    s2 = timed("stage2", predictors["stage2"].predict, video, cache_dir, s3)
     return {
         "schema_version": SCHEMA_VERSION,
         "video_id": video_id,

@@ -94,9 +94,40 @@ def test_cache_rejects_bad_format(tmp_path, synthetic_mp4):
         cache.write_flow(folder, t=np.array([0.0, 0.2]), grid=np.zeros((2, 4, 4, 2)), divergence=np.zeros(2),
                          curl=np.zeros(2), mean_dx=np.zeros(2), valid=np.ones(2, bool))  # 간격 0.2초
     meta_path = folder / "meta.json"
-    meta_path.write_text(meta_path.read_text(encoding="utf-8").replace('"cache_version": 0', '"cache_version": 99'),
-                         encoding="utf-8")
+    meta_path.write_text(meta_path.read_text(encoding="utf-8").replace(
+        f'"cache_version": {cache.CACHE_VERSION}', '"cache_version": 99'), encoding="utf-8")
     with pytest.raises(cache.CacheFormatError):
         cache.read_meta(folder)                               # 버전 다르면 거부
     with pytest.raises(ValueError):
         cache.cache_path("aihub", "route|seg", root=tmp_path)  # 폴더 이름에 | 금지
+
+
+def test_motion_roundtrip_and_jolt(tmp_path, synthetic_mp4):
+    folder = cache.cache_path("aihub", "clip", root=tmp_path)
+    cache.write_meta(folder, open_video(synthetic_mp4), "clip", "aihub", "train", "test")
+    n, fps = 6, 15.0
+    dx = np.array([0.0, 0.1, 0.1, 0.5, 0.1, 0.1])         # 프레임 3에서 화면이 튐
+    foe = np.full((n, 2), np.nan)
+    foe[1:] = [0.52, 0.44]
+    m = cache.motion_from_global(np.arange(n) / fps, dx, np.zeros(n), foe, np.ones(n, bool), fps)
+    assert not m["valid"][0]                                 # 프레임 0은 이전 프레임이 없음
+    assert m["jolt"].argmax() in (3, 4)
+    assert m["jolt"][1] == 0.0                               # 프레임 0이 무효라 1의 jolt는 0
+    cache.write_motion(folder, **m)
+    back = cache.read_motion(folder)
+    assert np.allclose(back["jolt"], m["jolt"])
+    assert cache.vanishing_point(back) == pytest.approx((0.52, 0.44))
+    poly = cache.ego_corridor(cache.vanishing_point(back))
+    assert poly.shape == (4, 2) and poly[1, 1] == pytest.approx(0.44)
+
+
+def test_motion_rejects_bad_format_and_defaults_foe():
+    n = 3
+    good = cache.motion_from_global(np.arange(n) / 15, np.zeros(n), np.zeros(n), np.full((n, 2), np.nan),
+                                    np.ones(n, bool), 15.0)
+    assert cache.vanishing_point(good) == cache.DEFAULT_FOE    # 소실점 못 구하면 기본값
+    bad = dict(good, foe=np.full((n, 2), 1.5))
+    with pytest.raises(cache.CacheFormatError):
+        cache.validate_motion(bad)                            # foe는 0~1
+    with pytest.raises(cache.CacheFormatError):
+        cache.validate_motion(dict(good, frame=np.array([0, 2, 3])))  # 프레임 빠짐
