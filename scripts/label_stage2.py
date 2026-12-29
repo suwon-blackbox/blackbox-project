@@ -42,6 +42,8 @@ SIDES = {ord("1"): "left", ord("2"): "right", ord("3"): "front", ord("4"): "rear
 # cv2.waitKeyEx 화살표 코드 (Windows / Linux GTK)
 LEFT, RIGHT, UP, DOWN = {2424832, 65361}, {2555904, 65363}, {2490368, 65362}, {2621440, 65364}
 ENTER, ESC, SPACE = {13, 10}, 27, 32
+# 한글 입력 상태에서 눌러도 동작하게 두벌식 자모 → 영문 키 (예: ㅔ → p)
+HANGUL_KEYS = {ord(h): e for h, e in zip("ㅁㅇㅈㄴㅊㄷㅌㅛㅜㅕㅂㅠㅗㅡㅔ", "adwscexynuqbhmp")}
 
 
 @dataclass
@@ -94,7 +96,7 @@ class Session:
         """반환: None(계속) / 'next' / 'prev' / 'quit' / 'memo'"""
         self.message = ""
         k = key & 0xFF if key < 256 else key
-        ch = chr(k).lower() if k < 256 else ""
+        ch = chr(k).lower() if k < 256 else HANGUL_KEYS.get(key, "")
         step = {**{c: -1 for c in LEFT}, **{c: 1 for c in RIGHT}, **{c: 10 for c in UP}, **{c: -10 for c in DOWN}}
         if key in step or ch in "adws" and ch:
             delta = step.get(key, {"a": -1, "d": 1, "w": 10, "s": -10}.get(ch, 0))
@@ -133,6 +135,8 @@ class Session:
                 return None
             self.confirm_next = False
             return "next"
+        elif key not in (-1, 0):
+            self.message = f"unknown key {key} - if Korean input mode is on, switch to English (Han/Eng key)"
         self.confirm_next = False
         return None
 
@@ -296,14 +300,18 @@ def run(annotator: str, redo: bool) -> None:
     box_index = build_box_index(queue, paths["aihub_root"], out_path.parent / "aihub_boxes.json")
     video_dir = paths["raw_dir"] / "stage2_labeling"
 
-    todo = list(range(len(queue))) if redo else [i for i in range(len(queue)) if queue.loc[i, "video_name"] not in done]
-    print(f"{annotator}: 담당 {len(queue)}건, 완료 {len(done)}건, 이번에 볼 영상 {len(todo)}건 → {out_path}")
-    if not todo:
+    is_done = lambda i: queue.loc[i, "video_name"] in done  # noqa: E731
+    n_todo = sum(not is_done(i) for i in range(len(queue)))
+    print(f"{annotator}: 담당 {len(queue)}건, 완료 {len(done)}건, 남은 영상 {n_todo}건 → {out_path}")
+    # 전체 담당 목록 위에서 움직인다: Enter는 다음 미완료 영상으로, P는 (이전 실행에서 한 것 포함) 바로 앞 영상으로
+    next_from = lambda i: next((j for j in range(i, len(queue)) if redo or not is_done(j)), len(queue))  # noqa: E731
+    pos = next_from(0)
+    if pos >= len(queue):
+        print("남은 영상 없음. 다시 보려면 --redo")
         return
-    pos = 0
     cv2.namedWindow("stage2", cv2.WINDOW_AUTOSIZE)
-    while 0 <= pos < len(todo):
-        row = queue.loc[todo[pos]]
+    while 0 <= pos < len(queue):
+        row = queue.loc[pos]
         vpath = video_dir / Path(row["video_file"]).name
         if not vpath.exists():
             sys.exit(f"영상 없음: {vpath}  → python scripts/make_splits.py --extract")
@@ -312,7 +320,7 @@ def run(annotator: str, redo: bool) -> None:
         label = done.get(row["video_name"]) or Label(row["video_name"], annotator, fps=fps)
         s = Session(label=label, n_frames=n)
         while True:
-            cv2.imshow("stage2", render(frames, scale, s, boxes, todo[pos], len(queue)))
+            cv2.imshow("stage2", render(frames, scale, s, boxes, pos, len(queue)))
             key = cv2.waitKeyEx(int(1000 / fps) if s.playing else 0)
             if key == -1:
                 s.tick()
@@ -325,8 +333,15 @@ def run(annotator: str, redo: bool) -> None:
                     s.label.labeled_at = datetime.now().isoformat(timespec="seconds")
                     done[row["video_name"]] = s.label
                     save_all(out_path, done)
-                pos += {"next": 1, "prev": -1, "quit": len(todo)}[action]
-                pos = max(pos, 0) if action == "prev" else pos
+                if action == "next":
+                    pos = next_from(pos + 1)
+                elif action == "prev":
+                    if pos == 0:
+                        s.message = "first video"
+                        continue
+                    pos -= 1
+                else:
+                    pos = len(queue)
                 break
     cv2.destroyAllWindows()
     print(f"저장: {out_path}  (완료 {len(done)}/{len(queue)}건)")
