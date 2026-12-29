@@ -3,10 +3,7 @@
   "video_id": "sample_001",
   "fps": 15.0,
   "duration_sec": 10.0,
-  "stage1": {
-    "label": "original",
-    "prob_rebroadcast": 0.07
-  },
+  "stage1": null,
   "stage2": {
     "collision": {
       "t": 5.067,
@@ -238,7 +235,6 @@
   },
   "runtime_sec": {
     "preprocess": 4.1,
-    "stage1": 0.3,
     "stage2": 0.6,
     "stage3": 0.2
   }

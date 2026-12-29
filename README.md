@@ -2,21 +2,24 @@
 
 계획서: `블랙박스_고의사고분석AI_프로젝트계획서_박정식.pdf`
 
-영상 하나를 넣으면 세 가지를 출력한다.
+영상 하나를 넣으면 두 가지(Stage 2, Stage 3)를 출력한다.
 
 | Stage | 질문 | 폴더 |
 |---|---|---|
-| 1 | 원본인가, 모니터를 다시 찍은 영상인가 | `src/stage1_rebroadcast/` |
+| ~~1~~ | ~~원본인가, 모니터를 다시 찍은 영상인가~~ → **이번 범위에서 제외** | `src/stage1_rebroadcast/` (빈 폴더) |
 | 2 | 충돌·진입 시점은 언제이고 어떤 상황인가 | `src/stage2_timing/` |
 | 3 | 내 차는 0.1초마다 가속/감속/정속 × 좌/우/직진 중 무엇인가 | `src/stage3_egomotion/` |
 
-세 Stage는 `src/common/`의 공통 전처리(프레임 추출 → 차량 검출·추적 → 광류)를 공유한다.
+**Stage 1 제외 (2026-12-29 결정)**: 교내 프로젝트 범위에 맞춰 Stage 2·3에 집중한다. 시간이 남으면 추가한다.
+계획서에는 Stage 1이 들어 있으므로 발표·보고서에는 "미구현"으로 적는다. Stage 2·3의 번호는 그대로 쓴다.
+
+두 Stage는 `src/common/`의 공통 전처리(프레임 추출 → 차량 검출·추적 → 광류)를 공유한다.
 
 ## 팀 (2명)
 
 | 역할 | 장비 | 맡는 것 |
 |---|---|---|
-| A (박정식) | 데이터 PC + RTX 5060 8GB | 데이터 관리, 통합·60분 최적화, Stage 1, Stage 3 |
+| A (박정식) | 데이터 PC + RTX 5060 8GB | 데이터 관리, 통합·60분 최적화, Stage 3 |
 | B (팀원) | RTX 4060 16GB | 공통 전처리 캐시, Stage 2 |
 
 Stage 사이에 주고받는 파일 형식과 최종 출력은 [docs/interfaces.md](docs/interfaces.md), 공유 시트 양식은 [docs/templates/](docs/templates/README.md).
@@ -27,7 +30,7 @@ Stage 사이에 주고받는 파일 형식과 최종 출력은 [docs/interfaces.
 |---|---|
 | 데이터 PC (GPU 없음, AI Hub 원본 130GB) | zip 인벤토리, 블랙박스 영상 선별, 라벨링 |
 | RTX 4060 16GB | 공통 전처리 캐시 생성, Stage 2 학습 |
-| RTX 5060 8GB | Stage 1, Stage 3 학습 |
+| RTX 5060 8GB | Stage 3 학습 |
 | 코랩 | 캐시 파일을 받아 실험 |
 | RunPod L40S | 마지막 60분 오프라인 추론 검증만 |
 
@@ -134,7 +137,7 @@ python scripts/eval_stage3_weak.py --baseline straight
 
 ## 실행 뼈대와 평가
 
-영상 → 세 Stage → 출력 JSON까지 처음부터 끝까지 도는 뼈대가 있다. 지금은 Stage마다 베이스라인이 들어 있고,
+영상 → Stage 3 → Stage 2 → 출력 JSON까지 처음부터 끝까지 도는 뼈대가 있다. 지금은 두 Stage 모두 베이스라인이 들어 있고 (Stage 1은 제외라 출력이 `null`),
 모델이 준비되면 `src/pipeline.py`의 `PREDICTORS`에 등록한 뒤 `configs/pipeline.yaml`에서 이름만 바꾼다.
 
 ```bash
@@ -166,7 +169,7 @@ AI Hub 약관상 승인 없는 배포·제3자 제공이 금지되어 있고, �
 configs/        경로·학습 설정 (yaml)
 src/common/     영상 읽기(video.py), 캐시 형식(cache.py), 경로, 인벤토리
 tests/          공통 코드 테스트 (python -m pytest)
-src/stage1_rebroadcast/
+src/stage1_rebroadcast/  (이번 범위에서 제외)
 src/stage2_timing/
 src/stage3_egomotion/
 scripts/        한 번 실행하는 작업 (인벤토리, 선별, 캐시 생성)

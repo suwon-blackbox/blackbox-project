@@ -27,8 +27,9 @@ def validate_output(doc: dict, n_bins: int | None = None) -> None:
         need(key in doc, f"'{key}' 없음")
 
     s1 = doc["stage1"]
-    need(s1.get("label") in STAGE1_LABELS, f"stage1.label은 {STAGE1_LABELS} 중 하나")
-    need(0.0 <= float(s1.get("prob_rebroadcast", -1)) <= 1.0, "stage1.prob_rebroadcast는 0~1")
+    if s1 is not None:  # null = 미구현 (이번 범위에서 제외)
+        need(s1.get("label") in STAGE1_LABELS, f"stage1.label은 {STAGE1_LABELS} 중 하나")
+        need(0.0 <= float(s1.get("prob_rebroadcast", -1)) <= 1.0, "stage1.prob_rebroadcast는 0~1")
 
     s2 = doc["stage2"]
     for ev in ["collision", "entry"]:

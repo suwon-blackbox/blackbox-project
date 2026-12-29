@@ -10,12 +10,14 @@ CSV를 Google Sheets로 가져와(파일 → 가져오기) 두 사람이 같이 
 |---|---|
 | `gpu` | `RTX5060` / `RTX4060` / `RunPod-L40S` / `Colab` |
 | `person` | `A` / `B` (docs/interfaces.md 역할) |
-| `stage` | `common` / `stage1` / `stage2` / `stage3` / `integration` |
+| `stage` | `common` / `stage2` / `stage3` / `integration` |
 | `wandb_run` | W&B 실험 이름. 규칙: `stage<N>-<모델>-<입력>-v<번호>-<사람>` |
 | `planned_hours` / `actual_hours` | 예약 시간 / 실제 사용 시간 (주간 회의에서 확인) |
 | `runpod_cost_usd` | RunPod 사용 시에만 |
 
-## recapture_log.csv — Stage 1 재촬영 기록
+## recapture_log.csv — Stage 1 재촬영 기록 (지금은 쓰지 않음)
+
+**Stage 1을 이번 범위에서 제외해 재촬영은 하지 않는다.** 나중에 추가할 때를 위해 양식만 남겨 둔다.
 
 재녹화 영상 1개당 1행. **목표: 원본 100개 × 조건 3가지 = 재녹화 300개** (2인 팀이라 계획서의 600개에서 줄임, 1인당 150개).
 원본 100개는 `split_ours`가 train 80 / test 20이 되게 고른다. **촬영 조건을 남겨야 "어떤 조건에서 틀리는지"를 분석할 수 있다.**

@@ -1,13 +1,13 @@
-"""영상 1개 → 세 Stage → 최종 출력 JSON.
+"""영상 1개 → Stage 3 → Stage 2 → 최종 출력 JSON.
 
 각 Stage는 predict()만 맞추면 갈아 끼울 수 있다. 지금은 모두 베이스라인이고,
 모델이 준비되면 PREDICTORS에 등록하고 configs/pipeline.yaml 에서 이름만 바꾼다.
 
-    Stage1Predictor.predict(video)                    -> {"label", "prob_rebroadcast"}
     Stage3Predictor.predict(video, cache_dir)         -> {"long": [...], "lat": [...], "p_long": [...], "p_lat": [...]}
     Stage2Predictor.predict(video, cache_dir, stage3) -> {"collision", "entry", "entry_side", "avoidable_space", "opponent"}
 
-실행 순서는 Stage 1 → Stage 3 → Stage 2 (docs/interfaces.md 0-1절).
+실행 순서는 Stage 3 → Stage 2 (docs/interfaces.md 0-1절).
+Stage 1(재촬영 판별)은 이번 범위에서 제외라 출력이 null이다. 추가할 때는 predict(video) -> {"label", "prob_rebroadcast"}.
 Stage 2는 Stage 3 출력(위 dict 그대로)을 입력으로 받고, Stage 3은 Stage 2 결과를 받지 않는다.
 """
 import time
@@ -18,10 +18,10 @@ from src.common.output import CLASSES_LAT, CLASSES_LONG, SCHEMA_VERSION
 from src.common.video import Video
 
 
-class Stage1Majority:
-    """베이스라인: 항상 원본 (재촬영 데이터가 생기면 다수 클래스로 바꾼다)."""
-    def predict(self, video: Video) -> dict:
-        return {"label": "original", "prob_rebroadcast": 0.0}
+class Stage1None:
+    """이번 범위에서 제외. "원본"으로 판별한 것처럼 보이지 않게 None(JSON null)을 낸다."""
+    def predict(self, video: Video) -> None:
+        return None
 
 
 class Stage2Middle:
@@ -43,7 +43,7 @@ class Stage3Constant:
 
 
 PREDICTORS = {
-    "stage1": {"majority": Stage1Majority},
+    "stage1": {"none": Stage1None},
     "stage2": {"middle": Stage2Middle},
     "stage3": {"constant": Stage3Constant},
 }
@@ -68,7 +68,7 @@ def run_video(video: Video, video_id: str, predictors: dict, cache_dir: Path | N
         return out
 
     timed("preprocess", preprocess, video, cache_dir)
-    s1 = timed("stage1", predictors["stage1"].predict, video)
+    s1 = predictors["stage1"].predict(video)  # 제외 상태라 시간을 재지 않는다. 모델을 넣으면 timed()로 바꾼다
     s3 = timed("stage3", predictors["stage3"].predict, video, cache_dir)
     s2 = timed("stage2", predictors["stage2"].predict, video, cache_dir, s3)
     return {

@@ -1,4 +1,4 @@
-"""영상 → 세 Stage → 출력 JSON (영상 1개당 파일 1개). 처음부터 끝까지 도는 뼈대.
+"""영상 → Stage 3 → Stage 2 → 출력 JSON (영상 1개당 파일 1개). 처음부터 끝까지 도는 뼈대.
 
   # AI Hub mp4 폴더
   python scripts/run_inference.py --input data/raw/stage2_labeling --out outputs/baseline/aihub
@@ -79,7 +79,7 @@ def main() -> None:
 
     wall = time.perf_counter() - t_start
     per_video = wall / n_ok
-    print(f"\n예측기: {cfg['stage1']} / {cfg['stage2']} / {cfg['stage3']}  →  {args.out}")
+    print(f"\n예측기: stage2={cfg['stage2']}, stage3={cfg['stage3']} (stage1 제외)  →  {args.out}")
     print(f"영상 {n_ok}개 ({total_video_sec / 60:.1f}분 분량), 전체 {wall:.1f}초, 영상당 {per_video:.2f}초")
     print("단계별 합계(초): " + ", ".join(f"{k} {v:.1f}" for k, v in totals.items()))
     print(f"이 속도면 {cfg['time_limit_min']}분 안에 약 {int(cfg['time_limit_min'] * 60 / per_video):,}개 처리 "

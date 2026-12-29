@@ -25,13 +25,14 @@ def ten_sec_clip(tmp_path):
 
 @pytest.fixture
 def baseline_doc(ten_sec_clip):
-    preds = build_predictors({"stage1": "majority", "stage2": "middle", "stage3": "constant"})
+    preds = build_predictors({"stage1": "none", "stage2": "middle", "stage3": "constant"})
     with open_video(ten_sec_clip) as v:
         return run_video(v, "clip", preds)
 
 
 def test_baseline_output_is_valid(baseline_doc):
     validate_output(baseline_doc, n_bins=100)
+    assert baseline_doc["stage1"] is None                         # 제외한 Stage를 "원본"으로 내지 않는다
     assert baseline_doc["stage2"]["collision"]["frame"] == 75      # 10초 클립 가운데
     assert len(baseline_doc["stage3"]["long"]) == 100
 
@@ -41,7 +42,7 @@ def test_baseline_output_is_valid(baseline_doc):
     lambda d: d["stage3"].__setitem__("classes_lat", ["좌", "우", "직진"]),   # 클래스 순서
     lambda d: d["stage2"].__setitem__("entry_side", "LEFT"),
     lambda d: d["stage2"].__setitem__("entry", {"t": 9.0, "frame": 135, "confidence": 1}),  # 충돌보다 늦은 진입
-    lambda d: d["stage1"].__setitem__("prob_rebroadcast", 1.5),
+    lambda d: d.__setitem__("stage1", {"label": "original", "prob_rebroadcast": 1.5}),
 ])
 def test_validator_rejects(baseline_doc, breaker):
     doc = copy.deepcopy(baseline_doc)
