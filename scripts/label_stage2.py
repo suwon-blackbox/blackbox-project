@@ -67,6 +67,12 @@ class Label:
     def entry_t(self):
         return None if self.entry_frame is None else round(self.entry_frame / self.fps, 3)
 
+    @property
+    def is_blank(self) -> bool:
+        """아무것도 입력하지 않은 라벨. Esc로 끌 때 저장하면 완료로 처리돼 다음 실행에서 건너뛴다."""
+        return (self.collision_frame is None and self.entry_frame is None and self.quality == "ok"
+                and not (self.entry_side or self.avoidable_space or self.memo))
+
     def problems(self) -> list[str]:
         p = []
         if self.collision_frame is None and self.quality not in ("no_collision", "bad_video"):
@@ -329,7 +335,10 @@ def run(annotator: str, redo: bool) -> None:
             if action == "memo":
                 s.label.memo = input(f"[{row['video_name']}] 메모 입력 후 Enter: ").strip()
             elif action in ("next", "prev", "quit"):
-                if action != "prev" or s.label.collision_frame is not None or s.label.quality != "ok":
+                save = {"next": True,
+                        "prev": s.label.collision_frame is not None or s.label.quality != "ok",
+                        "quit": not s.label.is_blank}[action]
+                if save:
                     s.label.labeled_at = datetime.now().isoformat(timespec="seconds")
                     done[row["video_name"]] = s.label
                     save_all(out_path, done)
@@ -360,6 +369,8 @@ def selftest() -> None:
     s.handle(ord("e")); s.handle(ord("2")); s.handle(ord("n"))  # noqa: E702
     assert (lb.collision_frame, lb.entry_frame, lb.entry_side, lb.avoidable_space) == (75, 50, "right", "no")
     assert lb.collision_t == 5.0 and lb.problems() == []
+    assert Label("v0", "tester").is_blank and not lb.is_blank
+    assert not Label("v0", "tester", memo="x").is_blank
     s2 = Session(label=Label("v2", "tester"), n_frames=150)
     assert s2.handle(13) is None and "collision" in s2.message   # 빠진 항목이 있으면 한 번 막는다
     assert s2.handle(13) == "next"                                # 한 번 더 누르면 저장

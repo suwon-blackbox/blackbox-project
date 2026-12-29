@@ -62,4 +62,4 @@ python scripts/label_stage2.py --annotator 정식      # 또는 --annotator 팀�
 | Q | 품질 ok → occluded → no_collision → bad_video |
 | M | 메모 (터미널에 입력) |
 | B / H | AI Hub 박스 보이기 / 도움말 |
-| Enter / P / Esc | 저장 후 다음 / 이전 / 저장 후 종료 |
+| Enter / P / Esc | 저장 후 다음 / 이전 / 저장 후 종료 (아무것도 입력하지 않았으면 저장하지 않음) |
