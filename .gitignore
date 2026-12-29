@@ -56,3 +56,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 .claude/settings.local.json
+
+# 발표자료 (AI Hub 영상 화면이 들어가므로 git 제외)
+report/
