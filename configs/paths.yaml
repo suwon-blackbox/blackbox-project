@@ -16,5 +16,5 @@ raw_dir: "data/raw"
 # comma2k19 (Stage 3). zips/ 에 Chunk_N.zip, labels/ 에 생성한 라벨
 comma_dir: "data/comma2k19"
 
-# 공통 전처리 캐시 (프레임·트랙·광류). 팀원끼리 공유하는 파일
+# 공통 전처리 캐시 (줄인 사진·트랙). AI Hub 화면이 들어 있어 외부 서비스에 올리지 않는다.. 팀원끼리 공유하는 파일
 cache_dir: "data/cache"
