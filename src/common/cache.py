@@ -180,7 +180,7 @@ def ego_corridor(foe: tuple[float, float] = DEFAULT_FOE, bottom_width: float = 0
                  ) -> np.ndarray:
     """내 차 진행 영역 사다리꼴 (화면 비율 좌표, 시계 방향 4점: 좌하, 좌상, 우상, 우하).
 
-    화면 아래 끝 가운데에서 소실점으로 좁아진다. 폭 비율은 B가 AI Hub train으로 정해 configs/에 적는다.
+    화면 아래 끝 가운데에서 소실점으로 좁아진다. 폭 비율은 AI Hub train으로 정해 configs/에 적는다 (담당 미정).
     """
     fx, fy = foe
     return np.array([[0.5 - bottom_width / 2, 1.0], [fx - top_width / 2, fy],
