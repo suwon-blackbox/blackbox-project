@@ -3,7 +3,7 @@
 블랙박스 영상을 넣으면 **고의사고인지 판단할 근거**(언제 부딪혔나, 상대가 언제 어디서 들어왔나, 피할 공간이 있었나, 내 차는 어떻게 움직였나)를 자동으로 뽑는다.
 
 - 계획서: `블랙박스_고의사고분석AI_프로젝트계획서_박정식.pdf`
-- 이 문서: 가장 최신 브랜치의 내용에 2026-12-30 회의 내용을 합친 것. **"제안"이라고 적힌 부분은 팀 확인 전이다**
+- 이 문서: 지금 `main`의 코드에 2026-12-30 회의 내용을 합친 것. **"제안"이라고 적힌 부분은 팀 확인 전이다**
 
 ## 한눈에 보기
 
@@ -18,12 +18,12 @@
 
 | 브랜치 | 내용 | 상태 |
 |---|---|---|
-| `main` | 데이터 준비, 채점, 실행 뼈대, 이 README | 공식 버전 (코드는 2026-11-03 기준) |
-| `structure-v1` | Stage 1 제외, Stage 3 → 2 순서, 라벨링 도구 수정 | [PR 1번](https://github.com/suwon-blackbox/blackbox-project/pull/1), 리뷰 전 |
-| `claude/fervent-dirac-cc56hh` | 위 내용 + 광류 없이 사진을 바로 보는 계획, 사진 캐시 | **코드·문서는 여기가 최신**, PR 없음 |
-| `bjg_blackbox` | C의 작업 브랜치 | `main`과 같음 |
+| `main` | 3명·300건 코드, 사진 캐시 형식, 모든 문서 | **코드·문서 모두 여기가 최신** |
+| `pjs_blackbox` | A의 작업 브랜치 | 내용이 모두 `main`에 들어 있음 |
+| `bjg_blackbox` | C의 작업 브랜치 | 내용이 모두 `main`에 들어 있음 |
+| `structure-v1`, `claude/fervent-dirac-cc56hh` | 예전 작업 | 내용이 모두 `main`에 들어 있음. 더 쓰지 않는다 |
 
-아래 설명은 최신 브랜치(`claude/fervent-dirac-cc56hh`)의 코드를 기준으로 한다.
+작업을 시작하기 전에 `main`을 자기 브랜치에 먼저 합친다.
 
 ## 무엇을 맞히나
 
@@ -50,7 +50,7 @@
 
 ## 팀 (3명)
 
-| 사람 | 장비 | 지금까지 문서의 역할 | 회의 후 역할 (제안) |
+| 사람 | 장비 | 회의 전 역할 | 회의 후 역할 (제안) |
 |---|---|---|---|
 | A (박정식) | 데이터 PC + RTX 5060 8GB | 데이터 관리, 통합·60분 최적화, Stage 3 | 데이터 관리, 통합, Stage 2의 ② 시간 흐름 |
 | B (팀원) | RTX 4060 16GB | 공통 전처리 캐시, Stage 2 | comma2k19, Stage 2의 ③ 영상 직접 |
@@ -58,7 +58,7 @@
 
 라벨링은 셋이 나눠서 한다. Stage 3 담당은 [정해야 할 것](#정해야-할-것) 참고.
 
-Stage 사이에 주고받는 파일 형식과 최종 출력은 [docs/interfaces.md](https://github.com/suwon-blackbox/blackbox-project/blob/claude/fervent-dirac-cc56hh/docs/interfaces.md) (최신 브랜치), 공유 시트 양식은 [docs/templates/](docs/templates/README.md).
+Stage 사이에 주고받는 파일 형식과 최종 출력은 [docs/interfaces.md](docs/interfaces.md), 공유 시트 양식은 [docs/templates/](docs/templates/README.md).
 
 ## 전체 순서
 
@@ -79,7 +79,7 @@ flowchart LR
 | 순서 | 할 일 | 비고 |
 |---|---|---|
 | 1 | AI Hub 영상·라벨 받기, 프로젝트 설치 | 각자 |
-| 2 | 300건 뽑기 | A가 새 코드를 올린 뒤. **그 전에는 스크립트를 실행하지 않는다** |
+| 2 | 300건 뽑기 | `main`을 받은 뒤 [3단계](#3단계-평가용-분할과-라벨링-대상) 명령을 **그대로** 실행한다. 셋의 목록이 같아야 한다 |
 | 3 | 라벨링, 차량 검출 | 서로 기다리지 않고 동시에 |
 | 4 | Stage 3 학습 (comma2k19) | 라벨링이 끝나기 전에도 시작할 수 있다 |
 | 5 | Stage 2 모델 비교 | 라벨과 차량 검출이 끝난 뒤 |
@@ -156,7 +156,7 @@ AI Hub는 [교통사고 영상 데이터](https://www.aihub.or.kr/aihubdata/data
 
 ## Stage 3: 3D CNN 계획
 
-광류(화면 움직임 계산) 없이 **사진을 바로 본다.** 단계별 통과 기준과 막혔을 때 할 일은 [docs/plan_c.md](https://github.com/suwon-blackbox/blackbox-project/blob/claude/fervent-dirac-cc56hh/docs/plan_c.md) (최신 브랜치).
+광류(화면 움직임 계산) 없이 **사진을 바로 본다.** 단계별 통과 기준과 막혔을 때 할 일은 [docs/plan_c.md](docs/plan_c.md).
 
 | | 모델 1: 3D CNN | 모델 2: 3D CNN + 작은 트랜스포머 (최종 목표) |
 |---|---|---|
@@ -205,9 +205,9 @@ AI Hub는 [교통사고 영상 데이터](https://www.aihub.or.kr/aihubdata/data
 ## 정해야 할 것
 
 - [ ] 역할을 위 제안대로 나눌지. 차량 검출은 원래 B의 일이다
-- [ ] Stage 3 담당. 문서에는 A지만 comma2k19는 B가 받는다. Stage 2의 ③이 Stage 3 모델을 이어 쓰므로 한 사람이 맡는 편이 자연스럽다
-- [ ] PR 1번을 먼저 합칠지, 최신 브랜치로 새 PR을 만들지
-- [ ] 최신 브랜치의 형식 변경 확인 (B): `flow.npz`·`motion.npz` 삭제, `frames.npz` 추가
+- [ ] Stage 3 담당. 회의 전에는 A였지만 comma2k19는 B가 받는다. Stage 2의 ③이 Stage 3 모델을 이어 쓰므로 한 사람이 맡는 편이 자연스럽다
+- [ ] 줄인 사진(`frames.npz`)을 만드는 코드 담당. Stage 3과 Stage 2의 ③이 기다리므로 가장 먼저 정한다
+- [ ] 캐시 형식 변경 확인 (B·C): `flow.npz`·`motion.npz` 삭제, `frames.npz` 추가
 - [ ] 의심 신호 요약을 넣을지
 - [ ] 직접 만든 라벨과 특성 표를 어떻게 주고받을지
 - [ ] 라벨링 마감일과 최종 마감일
@@ -286,17 +286,17 @@ python scripts/parse_accident_types.py "docs/aihub/1-56 교통사고 영상 데�
 
 ## 3단계: 평가용 분할과 라벨링 대상
 
-**지금 코드는 2명·200건 기준이다.** 3명·300건용 코드는 A가 올릴 예정이고, 그 전에는 실행하지 않는다.
+**3명·300건 기준이다.** 이름과 순서를 바꾸면 담당 영상이 달라지므로 셋 모두 아래 명령을 그대로 쓴다 (`정식` = A, `팀원` = B, `팀원2` = C).
 
 ```bash
-python scripts/make_splits.py --annotators 정식 팀원 --extract
+python scripts/make_splits.py --annotators 정식 팀원 팀원2 --extract
 ```
 
 - `data/splits/video_split.csv` — 영상 이름 해시로 20%를 평가용(test)으로 고정 (15,841 / 4,011). 같은 스크립트를 돌리면 누구나 같은 분할이 나온다
-- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 대상 (지금 코드는 200건). 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 80 / 차대차 기타 40 / 이륜차 30 / 자전거 25 / 보행자 25. 30건은 두 사람이 중복 라벨링 (1인당 115건)
-- `--extract` — 대상 영상 200개를 `data/raw/stage2_labeling/`에 푼다 (약 1분)
+- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 대상 300건. 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 120 / 차대차 기타 60 / 이륜차 45 / 자전거 37 / 보행자 38. 30건은 두 명씩 짝지어 중복 라벨링 (짝마다 10건, 1인당 110건)
+- `--extract` — 대상 영상 300개를 `data/raw/stage2_labeling/`에 푼다 (약 1분)
 
-라벨링은 `python scripts/label_stage2.py --annotator 정식` (설치 필요 없는 자체 도구). 기준과 키 조작은 [docs/labeling_guide.md](docs/labeling_guide.md).
+라벨링은 `python scripts/label_stage2.py --annotator 정식` (B는 `팀원`, C는 `팀원2`. 설치 필요 없는 자체 도구). 기준과 키 조작은 [docs/labeling_guide.md](docs/labeling_guide.md).
 
 ## 4단계: comma2k19 (Stage 3 정답)
 
@@ -338,7 +338,7 @@ python scripts/run_inference.py --input data/raw/stage2_labeling --out outputs/<
 python scripts/run_inference.py --comma Chunk_1 --split test --out outputs/<실험>/comma
 
 python scripts/eval_stage2.py --pred-dir outputs/<실험>/aihub      # 사람 라벨과 비교 (0.2초·0.5초 이내 비율)
-python scripts/eval_stage2.py --agreement                           # 두 라벨러 일치도
+python scripts/eval_stage2.py --agreement                           # 라벨러 일치도 (짝별)
 python scripts/eval_stage3.py --pred-dir outputs/<실험>/comma       # comma 센서 정답 (0.1초 구간)
 python scripts/eval_stage3_weak.py --pred-dir outputs/<실험>/aihub  # AI Hub 약한 정답 (한국 영상 확인)
 ```
