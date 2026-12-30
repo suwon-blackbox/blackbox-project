@@ -1,3 +1,3 @@
 date,start,end,gpu,person,stage,task,wandb_run,planned_hours,actual_hours,runpod_cost_usd,notes
-2026-11-02,20:00,23:00,RTX4060,B,common,AI Hub 300건 검출·추적 캐시 생성,,3,,,예시 행 — 지우고 사용
+2026-11-02,20:00,23:00,RTX4060,C,common,AI Hub 300건 검출·추적 캐시 생성,,3,,,예시 행 — 지우고 사용
 2026-11-03,10:00,14:00,RTX5060,A,stage3,3D CNN Chunk1 작은 학습,stage3-cnn3d-frames-v1-A,4,,,예시 행 — 지우고 사용

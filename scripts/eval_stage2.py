@@ -1,7 +1,7 @@
 """Stage 2 평가.
 
   python scripts/eval_stage2.py --pred-dir outputs/baseline/aihub            # 예측 vs 사람 라벨
-  python scripts/eval_stage2.py --agreement                                  # 두 라벨러 일치도 (30건)
+  python scripts/eval_stage2.py --agreement                                  # 라벨러 일치도 (겹치는 30건, 짝별로도 출력)
 
 정답: data/labels/stage2/*.csv (scripts/label_stage2.py 결과). 기본은 test 분할만.
 라벨이 아직 적을 때는 --split all 로 전체를 본다 (그때 숫자는 참고용).
@@ -49,6 +49,9 @@ def main() -> None:
             print(f"  진입 시점 차이 중앙값 {r['entry_median_diff_sec']}초")
             print(f"  진입 방향 일치 {r['side_agree']:.0%}, 피할 공간 일치 {r['avoid_agree']:.0%}, "
                   f"품질 일치 {r['quality_agree']:.0%}")
+            for pair, p in r["by_pair"].items():
+                within = "비교 불가" if p["collision_within_0.2s"] is None else f"{p['collision_within_0.2s']:.0%}"
+                print(f"  {pair}: {p['n']}건, 충돌 시점 0.2초 이내 일치 {within}")
         return
 
     gt = load_ground_truth(files, lab_list)

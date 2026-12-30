@@ -43,7 +43,7 @@ python scripts/eval_stage3_weak.py --baseline straight    # 비교 기준: 좌�
 
 약한 정답에는 틀린 것이 섞여 있다. **얼마나 틀렸는지를 직접 재서 점수를 해석한다.**
 
-1. `data/splits/stage3_weak_check.csv` (test에서 고른 50건, 1인당 25건)
+1. `data/splits/stage3_weak_check.csv` (test에서 고른 50건, 3명이 나눠 1인당 16~17건)
 2. 영상은 `data/raw/stage3_weak_check/`
 3. 충돌 직전 2초(3~5초)를 보고 `check_result`에 적는다
    - `yes`: 기대값대로 움직였다 (예: 기대 '좌'인데 실제로 좌회전 중)

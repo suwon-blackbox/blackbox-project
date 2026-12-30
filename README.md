@@ -17,12 +17,15 @@
 
 **방법: 광류 없이 사진을 바로 본다.** 앞뒤 사진 9장을 직접 설계한 3D CNN에 넣어 답을 낸다. 최종 목표는 여기에 작은 트랜스포머를 붙인 모델이다. 특징·장단점·단계별 계획은 [docs/plan_c.md](docs/plan_c.md).
 
-## 팀 (2명)
+## 팀 (3명)
 
 | 역할 | 장비 | 맡는 것 |
 |---|---|---|
 | A (박정식) | 데이터 PC + RTX 5060 8GB | 데이터 관리, 통합·60분 최적화, Stage 3 |
-| B (팀원) | RTX 4060 16GB | 공통 전처리 캐시, Stage 2 |
+| B (팀원) | RTX 4060 16GB | Stage 2 |
+| C (팀원2) | GPU 없음 → B의 RTX 4060을 시간 나눠 사용 | 공통 전처리 캐시 (줄인 사진, 차량 검출·추적) |
+
+Stage 2 라벨링은 세 명이 똑같이 나눈다 (1인당 110건).
 
 Stage 사이에 주고받는 파일 형식과 최종 출력은 [docs/interfaces.md](docs/interfaces.md), 공유 시트 양식은 [docs/templates/](docs/templates/README.md).
 
@@ -76,7 +79,7 @@ Windows 콘솔에서 한글이 깨지면 `python -X utf8 ...`로 실행한다.
 
 ### AI Hub 라벨 구조 (확인한 내용)
 
-- **영상 라벨** (`*_영상_*.zip`): 영상 1건당 JSON 1개. 영상 단위 메타데이터만 있고 **충돌·진입 시점은 없다** → Stage 2용 200건은 직접 라벨링 (2인 팀이라 계획서 300건에서 줄임).
+- **영상 라벨** (`*_영상_*.zip`): 영상 1건당 JSON 1개. 영상 단위 메타데이터만 있고 **충돌·진입 시점은 없다** → Stage 2용 300건은 직접 라벨링 (3명, 계획서와 같은 수).
 - **이미지 라벨** (`*_이미지_*.zip`): 영상별 폴더 안에 프레임별 JSON. `objects[]`에 bbox(x, y, w, h)와 `isObjectA`/`isObjectB`(사고 당사자 차량 표시)가 있다 → 상대 차량 검출·추적 학습과 검증에 바로 쓸 수 있다.
 - **주의 — AI Hub의 train/val은 영상 단위가 아니다.** 영상 라벨은 train 17,645건 / val 2,207건으로 나뉘지만, 이미지(프레임) 라벨은 같은 영상의 프레임을 약 8:1로 TL/VL에 나눠 넣었다. 따라서 VL 이미지 라벨로 검증하면 학습에 본 영상이 섞인다. **우리 평가용 20%는 `videos.csv`에서 영상 단위로 직접 떼어낸다** (계획서 4장).
 - `video_point_of_view`: 1이 17,071건, 3이 2,781건. `filming_way`: bb(블랙박스) 19,720건, cc(CCTV) 132건 → cc는 제외.
@@ -98,12 +101,12 @@ python scripts/parse_accident_types.py "docs/aihub/1-56 교통사고 영상 데�
 ## 3단계: 평가용 분할과 라벨링 대상
 
 ```bash
-python scripts/make_splits.py --annotators 정식 팀원 --extract
+python scripts/make_splits.py --annotators 정식 팀원 팀원2 --extract
 ```
 
 - `data/splits/video_split.csv` — 영상 이름 해시로 20%를 평가용(test)으로 고정 (15,841 / 4,011). 같은 스크립트를 돌리면 누구나 같은 분할이 나온다
-- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 200건. 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 80 / 차대차 기타 40 / 이륜차 30 / 자전거 25 / 보행자 25. 30건은 두 사람이 중복 라벨링 (1인당 115건)
-- `--extract` — 대상 영상 200개를 `data/raw/stage2_labeling/`에 푼다 (약 1분)
+- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 300건. 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 120 / 차대차 기타 60 / 이륜차 45 / 자전거 37 / 보행자 38. 30건은 두 명씩 짝지어 중복 라벨링 (짝마다 10건, 1인당 110건)
+- `--extract` — 대상 영상 300개를 `data/raw/stage2_labeling/`에 푼다 (약 1분)
 
 라벨링은 `python scripts/label_stage2.py --annotator 정식` (설치 필요 없는 자체 도구). 기준과 키 조작은 [docs/labeling_guide.md](docs/labeling_guide.md).
 
@@ -147,7 +150,7 @@ python scripts/run_inference.py --input data/raw/stage2_labeling --out outputs/<
 python scripts/run_inference.py --comma Chunk_1 --split test --out outputs/<실험>/comma
 
 python scripts/eval_stage2.py --pred-dir outputs/<실험>/aihub      # 사람 라벨과 비교 (0.2초·0.5초 이내 비율)
-python scripts/eval_stage2.py --agreement                           # 두 라벨러 일치도
+python scripts/eval_stage2.py --agreement                           # 라벨러 일치도 (짝별)
 python scripts/eval_stage3.py --pred-dir outputs/<실험>/comma       # comma 센서 정답 (0.1초 구간)
 python scripts/eval_stage3_weak.py --pred-dir outputs/<실험>/aihub  # AI Hub 약한 정답 (한국 영상 확인)
 ```

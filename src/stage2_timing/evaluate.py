@@ -69,7 +69,10 @@ def evaluate(predictions: dict[str, dict], gt: pd.DataFrame) -> dict:
 
 
 def agreement(label_files: list, labeling_list: pd.DataFrame) -> dict:
-    """두 사람이 같이 단 영상에서 서로 얼마나 일치하는지 (기준표가 명확한지 확인용)."""
+    """두 명이 겹쳐 단 영상에서 서로 얼마나 일치하는지 (기준표가 명확한지 확인용).
+
+    3명이면 짝이 셋이라 by_pair로 짝별 결과도 낸다 (한 명만 기준이 다른지 보려고).
+    """
     labels = pd.concat([pd.read_csv(f, encoding="utf-8-sig") for f in label_files], ignore_index=True)
     shared = labeling_list[labeling_list["annotator_2"].notna()]
     rows = []
@@ -79,6 +82,7 @@ def agreement(label_files: list, labeling_list: pd.DataFrame) -> dict:
         if len(a) and len(b):
             a, b = a.iloc[0], b.iloc[0]
             rows.append({"video_name": r.video_name,
+                         "pair": "·".join(sorted([r.annotator_1, r.annotator_2])),
                          "collision_diff_sec": abs(a["collision_t"] - b["collision_t"])
                          if pd.notna(a["collision_t"]) and pd.notna(b["collision_t"]) else np.nan,
                          "entry_diff_sec": abs(a["entry_t"] - b["entry_t"])
@@ -90,6 +94,11 @@ def agreement(label_files: list, labeling_list: pd.DataFrame) -> dict:
     if res.empty:
         return {"n_shared_done": 0, "n_shared_total": len(shared)}
     c = res["collision_diff_sec"].dropna()
+    by_pair = {}
+    for pair, g in res.groupby("pair"):
+        d = g["collision_diff_sec"].dropna()
+        by_pair[pair] = {"n": len(g),
+                         "collision_within_0.2s": round(float((d <= 0.2 + 1e-9).mean()), 3) if len(d) else None}
     return {
         "n_shared_done": len(res), "n_shared_total": len(shared),
         "collision_within_0.2s": round(float((c <= 0.2 + 1e-9).mean()), 3) if len(c) else None,
@@ -99,5 +108,6 @@ def agreement(label_files: list, labeling_list: pd.DataFrame) -> dict:
         "side_agree": round(float(res["side_same"].mean()), 3),
         "avoid_agree": round(float(res["avoid_same"].mean()), 3),
         "quality_agree": round(float(res["quality_same"].mean()), 3),
+        "by_pair": by_pair,
         "detail": res,
     }

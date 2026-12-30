@@ -50,7 +50,7 @@ PREDICTORS = {
 
 
 def preprocess(video: Video, cache_dir: Path | None) -> None:
-    """공통 전처리 자리 (B 담당). 줄인 사진·검출·추적 캐시를 만들거나, 이미 있으면 그대로 둔다."""
+    """공통 전처리 자리 (C 담당). 줄인 사진·검출·추적 캐시를 만들거나, 이미 있으면 그대로 둔다."""
     return None
 
 

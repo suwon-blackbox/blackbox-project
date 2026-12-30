@@ -1,6 +1,6 @@
 # Stage 2 시점 라벨링 기준표 (초안)
 
-대상 목록: `data/splits/stage2_labeling.csv` (200건, `annotator_1` / `annotator_2` 열이 담당자)
+대상 목록: `data/splits/stage2_labeling.csv` (300건, `annotator_1` / `annotator_2` 열이 담당자). 3명이 1인당 110건 (겹치는 20건 포함)
 영상 위치: `data/raw/stage2_labeling/` (`python scripts/make_splits.py --extract`로 생성)
 
 ## 영상 특성 (확인 결과)
@@ -33,8 +33,8 @@
 
 ## 일치도 확인 (중복 30건)
 
-- `annotator_2`가 있는 30건은 두 명이 따로 라벨링한다
-- 먼저 10건씩 해 보고 프레임 차이를 비교한다. 목표: `collision_frame` 차이 ±3프레임(0.2초) 이내 90% 이상
+- `annotator_2`가 있는 30건은 두 명이 따로 라벨링한다. 3명이 둘씩 짝지어 **짝마다 10건**, 1인당 20건이다
+- 겹치는 20건을 먼저 하고 `python scripts/eval_stage2.py --agreement`로 짝별 프레임 차이를 비교한다. 한 사람이 낀 두 짝만 낮으면 그 사람의 기준이 다른 것이다. 목표: `collision_frame` 차이 ±3프레임(0.2초) 이내 90% 이상
 - 기준이 안 맞는 항목은 이 문서에 규칙을 추가한 뒤 나머지를 진행한다
 
 ## 도구
@@ -42,10 +42,10 @@
 설치가 필요 없는 자체 도구를 쓴다 (CVAT는 Docker가 필요해서 대신 만듦). 영상은 PC 밖으로 나가지 않는다.
 
 ```bash
-python scripts/label_stage2.py --annotator 정식      # 또는 --annotator 팀원
+python scripts/label_stage2.py --annotator 정식      # 또는 --annotator 팀원 / 팀원2
 ```
 
-- 내 담당 영상만 열리고, **두 사람이 같이 하는 30건이 먼저** 나온다 (먼저 10건씩 하고 비교)
+- 내 담당 영상만 열리고, **다른 사람과 겹치는 20건이 먼저** 나온다 (다 하면 멈추고 비교)
 - 처음 실행할 때 AI Hub 상대 차량 박스 색인을 만든다 (약 1분, 한 번만)
 - 빨간 박스 = AI Hub 사고객체 A(상대). 아래 막대의 회색 눈금 = 박스가 있는 프레임, 빨강 = 충돌, 초록 = 진입
 - Enter를 누를 때마다 `data/labels/stage2/<이름>.csv`에 저장된다. 껐다 켜면 이어서 한다
