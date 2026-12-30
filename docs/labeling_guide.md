@@ -20,7 +20,7 @@
 | `entry_frame` | 정수 / 빈칸 | 상대가 **내 차로 안으로 들어오기 시작한** 프레임 = 상대 바퀴(또는 차체 끝)가 차선을 처음 넘는 프레임. 끼어들기·진로변경이 아니면 빈칸 |
 | `entry_side` | `left` / `right` / `front` / `rear` / `none` | 상대가 들어온 방향 (내 차 기준) |
 | `avoidable_space` | `yes` / `no` / `unknown` | 진입 시점에 내 차가 피할 수 있는 빈 차로·갓길이 보였는가 |
-| `opponent_box` | (자동) | 따로 표시하지 않는다. 1인칭에서 상대는 사고객체 A라서 AI Hub의 `isObjectA` 박스(도구에서 빨간 박스)를 쓴다 |
+| `opponent_box` | (자동) | 따로 표시하지 않는다. 1인칭에서 상대는 사고객체 A라서 AI Hub의 `isObjectA` 박스(도구에서 빨간 박스)를 쓴다. 라벨링할 때 참고하고 상대 차를 맞게 골랐는지 확인하는 데만 쓰며, **모델에는 넣지 않는다** |
 | `quality` | `ok` / `occluded` / `no_collision` / `bad_video` | 판단이 어려운 영상 표시 |
 | `memo` | 글 | 애매했던 이유 |
 

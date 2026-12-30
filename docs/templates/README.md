@@ -4,11 +4,11 @@ CSV를 Google Sheets로 가져와(파일 → 가져오기) 세 사람이 같이 
 
 ## gpu_schedule.csv — GPU 예약·사용 기록
 
-두 대(5060, 4060)를 누가 언제 쓰는지와 (**4060은 B와 C가 나눠 쓰므로 꼭 예약한다**) RunPod 비용을 한 표에서 관리한다. 계획서 8장의 "사용 기록표" 역할.
+세 대(5060, 4060, 5080)를 누가 언제 쓰는지와 RunPod 비용을 한 표에서 관리한다. 계획서 8장의 "사용 기록표" 역할.
 
 | 열 | 값 |
 |---|---|
-| `gpu` | `RTX5060` / `RTX4060` / `RunPod-L40S` / `Colab` |
+| `gpu` | `RTX5060` / `RTX4060` / `RTX5080` / `RunPod-L40S` / `Colab` |
 | `person` | `A` / `B` / `C` (docs/interfaces.md 역할) |
 | `stage` | `common` / `stage2` / `stage3` / `integration` |
 | `wandb_run` | W&B 실험 이름. 규칙: `stage<N>-<모델>-<입력>-v<번호>-<사람>` |

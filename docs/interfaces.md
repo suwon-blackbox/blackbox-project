@@ -9,7 +9,7 @@ Stage별로 따로 개발하더라도 **이 문서의 형식만 지키면 8주�
 
 | # | 바꾸는 것 | 이유 | 영향 |
 |---|---|---|---|
-| 1 | `flow.npz`, `motion.npz` **삭제** | 광류를 쓰지 않고 직접 만든 3D CNN이 사진에서 바로 답한다 | C: 광류 계산을 만들 필요 없음 |
+| 1 | `flow.npz`, `motion.npz` **삭제** | 광류를 쓰지 않고 직접 만든 3D CNN이 사진에서 바로 답한다 | 광류 계산을 만들 필요 없음 |
 | 2 | **`frames.npz`**(160×96으로 줄인 사진) 추가 → 1-3절 | Stage 2·3 모델의 입력. 학습 때 원본 영상을 반복해서 읽지 않으려고 저장 | `cache_version` 1 → 2 |
 | 3 | 소실점을 `(0.5, 0.45)`로 고정 → 1-4절 | 소실점은 광류로 구하던 값 | 진행 영역이 영상마다 달라지지 않음 |
 
@@ -17,7 +17,7 @@ Stage별로 따로 개발하더라도 **이 문서의 형식만 지키면 8주�
 
 ## v0 → v1 변경 (2026-12-06 코드 반영, B·C 확인 필요)
 
-2명일 때 쓴 표라 전처리 담당이 B로 적혀 있다. 지금 전처리는 C가 맡는다 (아래 역할 표).
+2명일 때 쓴 표라 전처리 담당이 B로 적혀 있다. 지금 역할은 아래 역할 표를 본다.
 
 | # | 바꾸는 것 | 이유 | 영향 |
 |---|---|---|---|
@@ -27,33 +27,34 @@ Stage별로 따로 개발하더라도 **이 문서의 형식만 지키면 8주�
 | 4 | ~~Stage 2·3 평가에 재촬영 영상 견고성 점검 추가~~ → **5번과 함께 보류** | 재촬영 영상을 모으지 않음 | 없음 |
 | 5 | **Stage 1(재촬영 판별)을 이번 범위에서 제외** (2026-12-29) → 1-5절, 2절 | 교내 프로젝트 범위에 맞춰 Stage 2·3에 집중. 다른 Stage가 Stage 1 결과를 쓰지 않아 영향 없음. 시간이 남으면 추가 | 출력 JSON의 `stage1`은 `null`. 재촬영 수집 안 함 |
 
-Stage 2 모델 방식도 함께 제안한다 (형식이 아니라 방법이라 강제하지 않음): 라벨이 300건뿐이므로 **규칙으로 후보 시점을 뽑고(앞뒤 사진 차이 최고점, 상대 bbox 급확대, 진행 영역 첫 겹침) 작은 분류기가 후보 중 하나를 고르는** 2단계 구조. 분류기는 Stage 3에서 학습한 3D CNN의 앞부분을 다시 쓴다. "항상 75프레임" 베이스라인과의 비교는 그대로 유지한다.
+Stage 2 모델은 네 계열(표, 시간 흐름, 영상 직접, 공개 모델)을 같은 조건에서 비교해 고른다 (제안, [README](../README.md#stage-2-모델-비교-계획-제안)). 규칙으로 찾는 방법(앞뒤 사진 차이 최고점, 상대 bbox 급확대)과 "항상 75프레임"은 넘어야 할 기준점이다. **어느 계열이든 이 문서의 입력·출력 형식은 같다.** AI Hub의 `isObjectA` 박스는 새 영상에 없는 정보라 모델에 넣지 않고 `tracks.csv`를 쓴다.
 
 Stage 2와 3의 출력을 모델 하나로 한 번에 내는 방식은 검토했으나 채택하지 않는다 (Stage 3이 사진을 바로 보는 것과는 다른 이야기다). Stage마다 정답 출처(Stage 2는 AI Hub 직접 라벨, Stage 3은 comma2k19)가 달라 함께 학습할 데이터가 없고, 8GB GPU·60분 제한에서 무겁다.
 
-## 역할 (3명 기준, 2026-12-30 변경)
+## 역할 (3명 기준, 2026-12-30 회의 후 제안 · 팀 확인 전)
 
-GPU가 있는 곳과 하는 일을 맞췄다. 아래 표의 "담당" 열은 이 역할 이름을 쓴다.
+[README의 팀 표](../README.md#팀-3명)와 같다. 아래 표의 "담당" 열은 이 역할 이름을 쓴다.
 
-| 역할 | 사람 | 장비 | 맡는 것 |
+| 역할 | 사람 | 장비 | 맡는 것 (제안) |
 |---|---|---|---|
-| **A** | 박정식 | 데이터 PC + RTX 5060 8GB | 일정·데이터 관리, 최종 통합·60분 최적화, **Stage 3** |
-| **B** | 팀원 | RTX 4060 16GB | **Stage 2** |
-| **C** | 팀원2 | GPU 없음 (B의 4060을 시간 나눠 사용) | **공통 전처리 캐시**(줄인 사진·검출·추적) |
+| **A** | 박정식 | 데이터 PC + RTX 5060 8GB | 데이터 관리, 통합, **Stage 2의 ② 시간 흐름** |
+| **B** | 팀원 | RTX 4060 16GB | comma2k19, **Stage 2의 ③ 영상 직접** |
+| **C** | 팀원 | RTX 5080 16GB | **차량 검출·추적**, **Stage 2의 ① 표**, 시간이 남으면 ④ 공개 모델 |
 
-- Stage 2가 가장 어렵고 메모리를 많이 쓰므로 16GB 쪽에 둔다. 공통 캐시는 C가 코드를 만들고 B PC(4060)에서 돌려 A에게 넘긴다. 줄인 사진(`frames.npz`)은 GPU 없이도 만들 수 있다
+- **Stage 3 담당은 미정이다.** Stage 2의 ③이 Stage 3 모델을 이어 쓰므로 한 사람(B)이 맡는 편이 자연스럽다
+- **줄인 사진(`frames.npz`)을 만드는 코드의 담당도 미정이다.** Stage 3과 Stage 2의 ③이 기다리므로 먼저 정한다. GPU 없이도 만들 수 있다
 - Stage 2 라벨링은 세 명이 똑같이 나눈다 (300건, 1인당 110건)
 - Stage 1은 이번 범위에서 제외했다 (위 변경표 5번)
 
 ```
-영상 ──▶ 공통 전처리 (C) ──▶ data/cache/<source>/<video_id>/
+영상 ──▶ 공통 전처리 ──▶ data/cache/<source>/<video_id>/
                               meta.json · tracks.csv · frames.npz (v2)
                                           │
                                           ▼
-                              Stage 3 (A, frames)
+                              Stage 3 (frames)
                                           │ 거동 결과
                                           ▼
-                              Stage 2 (B, tracks, frames, Stage 3 결과)
+                              Stage 2 (tracks, frames, Stage 3 결과)
                                           │
                                           ▼
                               최종 출력 JSON (1영상 = 1파일)
@@ -98,7 +99,7 @@ GPU가 있는 곳과 하는 일을 맞췄다. 아래 표의 "담당" 열은 이 
 ## 1. 공통 전처리 캐시
 
 폴더: `data/cache/<source>/<video_id>/` (`source` = `aihub`, `comma2k19`. `recapture`는 Stage 1과 함께 보류)
-C가 B의 4060 PC에서 한 번 만들고 A는 이 폴더만 받는다. 원본 영상은 주고받지 않는다.
+**같은 코드로 각자 만든다.** 화면이 들어 있는 캐시(`frames.npz`)와 AI Hub 영상은 팀원끼리도 주고받지 않는다.
 
 **주의: v2 캐시에는 AI Hub 화면이 (작게) 들어 있다.** 원본 영상과 똑같이 다룬다. 약관 확인 전에는 코랩·RunPod 등 외부 서비스에 올리지 않는다.
 
@@ -155,7 +156,7 @@ C가 B의 4060 PC에서 한 번 만들고 A는 이 폴더만 받는다. 원본 �
 v0의 `lanes.csv`(차선 모델, 형식 미정)는 **보류**한다. 대신 Stage 2가 고정된 소실점으로 진행 영역을 직접 만든다. 캐시 파일은 따로 두지 않는다.
 
 - 소실점: `(0.5, 0.45)` 고정 (화면 너비·높이 비율) — `cache.DEFAULT_FOE`. 카메라가 기울어진 영상에서는 어긋날 수 있다
-- 진행 영역: 화면 아래 끝 가운데에서 소실점으로 좁아지는 사다리꼴 — `cache.ego_corridor()`. 아래 폭·위 폭 비율(기본 0.6 / 0.04)은 B가 AI Hub train 영상으로 정하고 `configs/`에 적는다
+- 진행 영역: 화면 아래 끝 가운데에서 소실점으로 좁아지는 사다리꼴 — `cache.ego_corridor()`. 아래 폭·위 폭 비율(기본 0.6 / 0.04)은 AI Hub train 영상으로 정하고 (담당 미정) `configs/`에 적는다
 - "진입" = 상대 차 bbox 아래 변이 진행 영역에 처음 겹친 순간 (베이스라인 **예측** 정의)
 - **정답 라벨의 정의는 바뀌지 않는다.** `entry_frame` 정답은 [labeling_guide.md](labeling_guide.md) 기준(사람이 보고 차선을 넘는 프레임)이고, 진행 영역은 모델이 그 순간을 추정하는 방법일 뿐이다. 이미 한 라벨링은 그대로 쓴다
 - 이 방식으로 진입 시점·방향 성능이 부족하다는 결과가 나오면 그때 차선 모델을 다시 검토하고 `lanes.csv` 형식을 정한다
@@ -169,6 +170,8 @@ Stage 1은 원본 영상에서 직접 프레임을 읽고, 저장이 필요하�
 
 ## 2. 최종 출력 JSON
 
+"담당" 열의 Stage 2·Stage 3은 그 Stage의 모델을 맡은 사람이다 (위 역할 표).
+
 1영상 = 1파일, 파일 이름은 `<video_id>.json`. 전체 예시: [examples/output_example.json](examples/output_example.json)
 
 | 필드 | 형식 | 담당 | 설명 |
@@ -176,16 +179,16 @@ Stage 1은 원본 영상에서 직접 프레임을 읽고, 저장이 필요하�
 | `schema_version` | int | A | 이 문서 버전 |
 | `video_id`, `fps`, `duration_sec` | | A | `meta.json`과 같음 |
 | `stage1` | `null` | A | **미구현 (이번 범위에서 제외).** "원본"이라는 뜻이 아니다. 나중에 추가하면 `{label: original/rebroadcast, prob_rebroadcast: 0~1}` |
-| `stage2.collision` | `{t, frame, confidence}` 또는 `null` | B | 첫 접촉 순간. 충돌 없으면 `null` |
-| `stage2.entry` | `{t, frame, confidence}` 또는 `null` | B | 상대가 내 차로에 들어오기 시작한 순간 |
-| `stage2.entry_side` | `left` / `right` / `front` / `rear` / `none` | B | |
-| `stage2.avoidable_space` | `yes` / `no` / `unknown` | B | 진입 순간 피할 빈 공간 |
-| `stage2.opponent` | `{track_id, bbox_at_collision}` 또는 `null` | B | `tracks.csv`의 ID |
-| `stage3.bin_sec` | `0.1` | A | |
-| `stage3.classes_long`, `stage3.classes_lat` | 고정 | A | `["가속", "감속", "정속"]`, `["좌", "직진", "우"]` — `p_long`, `p_lat`의 열 순서 |
-| `stage3.long` | str 배열 (길이 K) | A | `가속` / `감속` / `정속` |
-| `stage3.lat` | str 배열 (길이 K) | A | `좌` / `직진` / `우` |
-| `stage3.p_long`, `stage3.p_lat` | `(K, 3)` 배열 | A | 행마다 합 1. 기준값 재조정용 |
+| `stage2.collision` | `{t, frame, confidence}` 또는 `null` | Stage 2 | 첫 접촉 순간. 충돌 없으면 `null` |
+| `stage2.entry` | `{t, frame, confidence}` 또는 `null` | Stage 2 | 상대가 내 차로에 들어오기 시작한 순간 |
+| `stage2.entry_side` | `left` / `right` / `front` / `rear` / `none` | Stage 2 | |
+| `stage2.avoidable_space` | `yes` / `no` / `unknown` | Stage 2 | 진입 순간 피할 빈 공간 |
+| `stage2.opponent` | `{track_id, bbox_at_collision}` 또는 `null` | Stage 2 | `tracks.csv`의 ID |
+| `stage3.bin_sec` | `0.1` | Stage 3 | |
+| `stage3.classes_long`, `stage3.classes_lat` | 고정 | Stage 3 | `["가속", "감속", "정속"]`, `["좌", "직진", "우"]` — `p_long`, `p_lat`의 열 순서 |
+| `stage3.long` | str 배열 (길이 K) | Stage 3 | `가속` / `감속` / `정속` |
+| `stage3.lat` | str 배열 (길이 K) | Stage 3 | `좌` / `직진` / `우` |
+| `stage3.p_long`, `stage3.p_lat` | `(K, 3)` 배열 | Stage 3 | 행마다 합 1. 기준값 재조정용 |
 | `runtime_sec` | `{preprocess, stage2, stage3}` | A | 60분 제한 관리용 |
 
 - Stage 3은 행 목록 대신 **배열**로 낸다 (10초 영상이면 길이 100). 파일이 작고 읽기 쉽다
@@ -208,7 +211,8 @@ Stage 1은 원본 영상에서 직접 프레임을 읽고, 저장이 필요하�
 - [ ] 검출 모델 (YOLO 크기)과 `cls` 목록 확정 (C)
 - [x] ~~차선 모델과 `lanes.csv` 형식 (Stage 2)~~ → v1에서 보류, 1-4절 진행 영역으로 대신 (B 확인 필요)
 - [ ] **v1 제안 확인 (B·C)**: Stage 3 → Stage 2 실행 순서, Stage 1 제외
-- [ ] 진행 영역 사다리꼴 비율 (B, AI Hub train으로 결정)
+- [ ] 진행 영역 사다리꼴 비율 (담당 미정, AI Hub train으로 결정)
 - [x] ~~광류 방식: OpenCV Farneback vs RAFT-small~~ → v2에서 광류를 쓰지 않음
 - [ ] **v2 변경 확인 (B·C)**: `flow.npz`·`motion.npz` 삭제, `frames.npz` 추가, 소실점 고정
+- [ ] Stage 3 담당, 줄인 사진(`frames.npz`) 코드 담당
 - [ ] Stage 2 평가 허용 오차 (±3프레임 = 0.2초 제안)
