@@ -18,10 +18,10 @@
 
 | 브랜치 | 내용 | 상태 |
 |---|---|---|
-| `main` | 데이터 준비, 채점, 실행 뼈대 | 공식 버전 (2026-11-03) |
+| `main` | 데이터 준비, 채점, 실행 뼈대, 이 README | 공식 버전 (코드는 2026-11-03 기준) |
 | `structure-v1` | Stage 1 제외, Stage 3 → 2 순서, 라벨링 도구 수정 | [PR 1번](https://github.com/suwon-blackbox/blackbox-project/pull/1), 리뷰 전 |
 | `claude/fervent-dirac-cc56hh` | 위 내용 + 광류 없이 사진을 바로 보는 계획, 사진 캐시 | **코드·문서는 여기가 최신**, PR 없음 |
-| `bjg_blackbox` | 이 README | 코드는 `main`과 같음 |
+| `bjg_blackbox` | C의 작업 브랜치 | `main`과 같음 |
 
 아래 설명은 최신 브랜치(`claude/fervent-dirac-cc56hh`)의 코드를 기준으로 한다.
 
