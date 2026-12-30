@@ -3,7 +3,7 @@
   python scripts/label_stage2.py --annotator 정식
   python scripts/label_stage2.py --annotator 팀원 --redo      # 이미 한 것도 다시 보기
 
-data/splits/stage2_labeling.csv 에서 내 담당 영상만 열고, 두 명이 겹쳐 하는 내 몫(3명이면 20건)을 먼저 보여준다.
+data/splits/stage2_labeling.csv 에서 내 담당 영상만 연다.
 결과: data/labels/stage2/<annotator>.csv (Enter를 누를 때마다 저장, 껐다 켜면 이어서)
 
 조작 (H로 화면에 표시)
@@ -281,12 +281,11 @@ def save_all(path: Path, labels: dict[str, Label]) -> None:
 
 def my_queue(annotator: str, splits_dir: Path) -> pd.DataFrame:
     lab = pd.read_csv(splits_dir / "stage2_labeling.csv", encoding="utf-8-sig")
-    mine = lab[(lab["annotator_1"] == annotator) | (lab["annotator_2"] == annotator)].copy()
+    mine = lab[lab["annotator_1"] == annotator]
     if mine.empty:
-        names = sorted(set(lab["annotator_1"]) | set(lab["annotator_2"].dropna()))
+        names = sorted(set(lab["annotator_1"]))
         sys.exit(f"'{annotator}' 담당 영상 없음. 가능한 이름: {names}")
-    mine["shared"] = mine["annotator_2"].notna()
-    return mine.sort_values("shared", ascending=False, kind="stable").reset_index(drop=True)
+    return mine.reset_index(drop=True)
 
 
 def load_frames(path: Path) -> tuple[list[np.ndarray], float, float, int]:

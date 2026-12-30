@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.make_splits import N_DOUBLE, QUOTAS, assign_annotators
+from scripts.make_splits import QUOTAS, assign_annotators
 from src.common.output import OutputFormatError, validate_output
 from src.common.video import open_video
 from src.pipeline import build_predictors, run_video
@@ -87,25 +87,5 @@ def test_stage3_bins_align():
 def test_labeling_split_for_three():
     n = sum(QUOTAS.values())
     df = assign_annotators(pd.DataFrame({"video_name": [f"v{i}" for i in range(n)]}), ["가", "나", "다"], seed=42)
-    shared = df[df["annotator_2"] != ""]
-    assert n == 300 and len(shared) == N_DOUBLE
-    assert (shared["annotator_1"] != shared["annotator_2"]).all()
-    work = pd.concat([df["annotator_1"], shared["annotator_2"]]).value_counts()
-    assert work.to_dict() == {"가": 110, "나": 110, "다": 110}
-    pairs = shared.apply(lambda r: "".join(sorted([r["annotator_1"], r["annotator_2"]])), axis=1).value_counts()
-    assert pairs.to_dict() == {"가나": 10, "가다": 10, "나다": 10}
-
-
-def test_agreement_by_pair(tmp_path):
-    lab_list = pd.DataFrame({"video_name": ["v1", "v2", "v3"], "annotator_1": ["가", "다", "나"],
-                             "annotator_2": ["나", "가", None]})
-    row = {"entry_t": None, "entry_side": "none", "avoidable_space": "no", "quality": "ok"}
-    files = []
-    for who, times in {"가": {"v1": 5.0, "v2": 5.0}, "나": {"v1": 5.1, "v3": 4.0}, "다": {"v2": 6.0}}.items():
-        files.append(tmp_path / f"{who}.csv")
-        pd.DataFrame([{"video_name": v, "annotator": who, "collision_t": t, **row} for v, t in times.items()]
-                     ).to_csv(files[-1], index=False, encoding="utf-8-sig")
-    r = s2.agreement(files, lab_list)
-    assert r["n_shared_done"] == 2
-    assert r["by_pair"] == {"가·나": {"n": 1, "collision_within_0.2s": 1.0},
-                            "가·다": {"n": 1, "collision_within_0.2s": 0.0}}
+    assert n == 300 and df["video_name"].is_unique
+    assert df["annotator_1"].value_counts().to_dict() == {"가": 100, "나": 100, "다": 100}

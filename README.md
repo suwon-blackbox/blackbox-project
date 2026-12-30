@@ -101,7 +101,7 @@ AI Hub는 [교통사고 영상 데이터](https://www.aihub.or.kr/aihubdata/data
 
 ## 라벨링 (Stage 2 정답)
 
-- 300건을 3명이 나눈다 (1인당 110건, 두 명씩 겹치는 영상 포함)
+- 300건을 3명이 나눈다 (1인당 100건, 겹치는 영상 없음)
 - 항목은 충돌 순간, 진입 순간, 진입 방향, 피할 공간, 영상 상태 5가지. 기준과 키는 [docs/labeling_guide.md](docs/labeling_guide.md)
 - 도구의 빨간 박스는 AI Hub가 미리 표시한 상대 차다. 라벨링할 때 참고만 한다
 - 각자의 `data/labels/stage2/<이름>.csv`를 한 폴더에 모으면 채점 코드가 합친다. 라벨 파일은 저장소에 올리지 않는다 (git 제외)
@@ -293,7 +293,7 @@ python scripts/make_splits.py --annotators 정식 팀원 팀원2 --extract
 ```
 
 - `data/splits/video_split.csv` — 영상 이름 해시로 20%를 평가용(test)으로 고정 (15,841 / 4,011). 같은 스크립트를 돌리면 누구나 같은 분할이 나온다
-- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 대상 300건. 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 120 / 차대차 기타 60 / 이륜차 45 / 자전거 37 / 보행자 38. 30건은 두 명씩 짝지어 중복 라벨링 (짝마다 10건, 1인당 110건)
+- `data/splits/stage2_labeling.csv` — Stage 2 시점 라벨링 대상 300건. 블랙박스·1인칭·코드 확인된 영상 중, 차대차 끼어들기류 120 / 차대차 기타 60 / 이륜차 45 / 자전거 37 / 보행자 38. 겹치는 영상 없이 1인당 100건
 - `--extract` — 대상 영상 300개를 `data/raw/stage2_labeling/`에 푼다 (약 1분)
 
 라벨링은 `python scripts/label_stage2.py --annotator 정식` (B는 `팀원`, C는 `팀원2`. 설치 필요 없는 자체 도구). 기준과 키 조작은 [docs/labeling_guide.md](docs/labeling_guide.md).
@@ -338,7 +338,6 @@ python scripts/run_inference.py --input data/raw/stage2_labeling --out outputs/<
 python scripts/run_inference.py --comma Chunk_1 --split test --out outputs/<실험>/comma
 
 python scripts/eval_stage2.py --pred-dir outputs/<실험>/aihub      # 사람 라벨과 비교 (0.2초·0.5초 이내 비율)
-python scripts/eval_stage2.py --agreement                           # 라벨러 일치도 (짝별)
 python scripts/eval_stage3.py --pred-dir outputs/<실험>/comma       # comma 센서 정답 (0.1초 구간)
 python scripts/eval_stage3_weak.py --pred-dir outputs/<실험>/aihub  # AI Hub 약한 정답 (한국 영상 확인)
 ```

@@ -1,6 +1,6 @@
 # Stage 2 시점 라벨링 기준표 (초안)
 
-대상 목록: `data/splits/stage2_labeling.csv` (300건, `annotator_1` / `annotator_2` 열이 담당자). 3명이 1인당 110건 (겹치는 20건 포함)
+대상 목록: `data/splits/stage2_labeling.csv` (300건, `annotator_1` 열이 담당자). 3명이 1인당 100건
 영상 위치: `data/raw/stage2_labeling/` (`python scripts/make_splits.py --extract`로 생성)
 
 ## 영상 특성 (확인 결과)
@@ -39,7 +39,7 @@
 python scripts/label_stage2.py --annotator 정식      # 또는 --annotator 팀원 / 팀원2
 ```
 
-- 내 담당 영상만 열리고, **다른 사람과 겹치는 20건이 먼저** 나온다
+- 내 담당 영상만 열린다
 - 처음 실행할 때 AI Hub 상대 차량 박스 색인을 만든다 (약 1분, 한 번만)
 - 빨간 박스 = AI Hub 사고객체 A(상대). 아래 막대의 회색 눈금 = 박스가 있는 프레임, 빨강 = 충돌, 초록 = 진입
 - Enter를 누를 때마다 `data/labels/stage2/<이름>.csv`에 저장된다. 껐다 켜면 이어서 한다

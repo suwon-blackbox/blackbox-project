@@ -1,7 +1,6 @@
 """Stage 2 평가.
 
   python scripts/eval_stage2.py --pred-dir outputs/baseline/aihub            # 예측 vs 사람 라벨
-  python scripts/eval_stage2.py --agreement                                  # 라벨러 일치도 (겹치는 30건, 짝별로도 출력)
 
 정답: data/labels/stage2/*.csv (scripts/label_stage2.py 결과). 기본은 test 분할만.
 라벨이 아직 적을 때는 --split all 로 전체를 본다 (그때 숫자는 참고용).
@@ -15,7 +14,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.common.output import read_outputs  # noqa: E402
 from src.common.paths import load_paths  # noqa: E402
-from src.stage2_timing.evaluate import agreement, evaluate, load_ground_truth  # noqa: E402
+from src.stage2_timing.evaluate import evaluate, load_ground_truth  # noqa: E402
 
 
 def show_event(name: str, r: dict) -> None:
@@ -28,9 +27,7 @@ def show_event(name: str, r: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    mode = ap.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--pred-dir", type=Path)
-    mode.add_argument("--agreement", action="store_true")
+    ap.add_argument("--pred-dir", type=Path, required=True)
     ap.add_argument("--split", default="test", choices=["test", "train", "all"])
     args = ap.parse_args()
 
@@ -39,20 +36,6 @@ def main() -> None:
     if not files:
         sys.exit("라벨 파일 없음 → python scripts/label_stage2.py --annotator <이름>")
     lab_list = pd.read_csv(paths["splits_dir"] / "stage2_labeling.csv", encoding="utf-8-sig")
-
-    if args.agreement:
-        r = agreement(files, lab_list)
-        print(f"공동 라벨링 {r['n_shared_done']}/{r['n_shared_total']}건 완료")
-        if r["n_shared_done"]:
-            print(f"  충돌 시점 0.2초 이내 일치 {r['collision_within_0.2s']:.0%} (목표 90% 이상), "
-                  f"차이 중앙값 {r['collision_median_diff_sec']}초")
-            print(f"  진입 시점 차이 중앙값 {r['entry_median_diff_sec']}초")
-            print(f"  진입 방향 일치 {r['side_agree']:.0%}, 피할 공간 일치 {r['avoid_agree']:.0%}, "
-                  f"품질 일치 {r['quality_agree']:.0%}")
-            for pair, p in r["by_pair"].items():
-                within = "비교 불가" if p["collision_within_0.2s"] is None else f"{p['collision_within_0.2s']:.0%}"
-                print(f"  {pair}: {p['n']}건, 충돌 시점 0.2초 이내 일치 {within}")
-        return
 
     gt = load_ground_truth(files, lab_list)
     if args.split != "all":

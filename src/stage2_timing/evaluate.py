@@ -10,7 +10,7 @@ EXCLUDE_QUALITY = {"bad_video"}
 
 
 def load_ground_truth(label_files: list, labeling_list: pd.DataFrame) -> pd.DataFrame:
-    """라벨 파일들을 합쳐 영상당 1행. 두 사람이 다 단 영상은 annotator_1 것을 정답으로 쓴다."""
+    """라벨 파일들을 합쳐 영상당 1행. 담당이 아닌 사람이 단 것도 있으면 담당자(annotator_1) 것을 쓴다."""
     labels = pd.concat([pd.read_csv(f, encoding="utf-8-sig") for f in label_files], ignore_index=True)
     first = labeling_list.set_index("video_name")["annotator_1"]
     labels["is_primary"] = labels["annotator"] == labels["video_name"].map(first)
@@ -66,48 +66,3 @@ def evaluate(predictions: dict[str, dict], gt: pd.DataFrame) -> dict:
         report["avoidable_n"] = len(known)
     report["detail"] = res
     return report
-
-
-def agreement(label_files: list, labeling_list: pd.DataFrame) -> dict:
-    """두 명이 겹쳐 단 영상에서 서로 얼마나 일치하는지 (기준표가 명확한지 확인용).
-
-    3명이면 짝이 셋이라 by_pair로 짝별 결과도 낸다 (한 명만 기준이 다른지 보려고).
-    """
-    labels = pd.concat([pd.read_csv(f, encoding="utf-8-sig") for f in label_files], ignore_index=True)
-    shared = labeling_list[labeling_list["annotator_2"].notna()]
-    rows = []
-    for r in shared.itertuples(index=False):
-        a = labels[(labels["video_name"] == r.video_name) & (labels["annotator"] == r.annotator_1)]
-        b = labels[(labels["video_name"] == r.video_name) & (labels["annotator"] == r.annotator_2)]
-        if len(a) and len(b):
-            a, b = a.iloc[0], b.iloc[0]
-            rows.append({"video_name": r.video_name,
-                         "pair": "·".join(sorted([r.annotator_1, r.annotator_2])),
-                         "collision_diff_sec": abs(a["collision_t"] - b["collision_t"])
-                         if pd.notna(a["collision_t"]) and pd.notna(b["collision_t"]) else np.nan,
-                         "entry_diff_sec": abs(a["entry_t"] - b["entry_t"])
-                         if pd.notna(a["entry_t"]) and pd.notna(b["entry_t"]) else np.nan,
-                         "side_same": a["entry_side"] == b["entry_side"],
-                         "avoid_same": a["avoidable_space"] == b["avoidable_space"],
-                         "quality_same": a["quality"] == b["quality"]})
-    res = pd.DataFrame(rows)
-    if res.empty:
-        return {"n_shared_done": 0, "n_shared_total": len(shared)}
-    c = res["collision_diff_sec"].dropna()
-    by_pair = {}
-    for pair, g in res.groupby("pair"):
-        d = g["collision_diff_sec"].dropna()
-        by_pair[pair] = {"n": len(g),
-                         "collision_within_0.2s": round(float((d <= 0.2 + 1e-9).mean()), 3) if len(d) else None}
-    return {
-        "n_shared_done": len(res), "n_shared_total": len(shared),
-        "collision_within_0.2s": round(float((c <= 0.2 + 1e-9).mean()), 3) if len(c) else None,
-        "collision_median_diff_sec": round(float(c.median()), 3) if len(c) else None,
-        "entry_median_diff_sec": round(float(res["entry_diff_sec"].dropna().median()), 3)
-        if res["entry_diff_sec"].notna().any() else None,
-        "side_agree": round(float(res["side_same"].mean()), 3),
-        "avoid_agree": round(float(res["avoid_same"].mean()), 3),
-        "quality_agree": round(float(res["quality_same"].mean()), 3),
-        "by_pair": by_pair,
-        "detail": res,
-    }

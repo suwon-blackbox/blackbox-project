@@ -8,7 +8,7 @@
    - 블랙박스(bb) + 1인칭 + 사고유형 코드가 설명서에 있는 영상만
    - 그룹별 할당량을 채우되, 그룹 안에서는 사고유형이 겹치지 않게 돌아가며 뽑는다
    - 차대차 중 '진로변경·차로변경·합류·진입'이 들어간 유형(끼어들기류)을 많이 뽑는다 → 고의사고 핵심
-   - 30건은 2명씩 짝지어 중복 라벨링 (3명이면 세 짝이 10건씩. 라벨러 간 기준 맞추기, 계획서 9장)
+   - 겹치는 영상 없이 한 명씩 배정한다 (3명이면 1인당 100건). 기준은 라벨러끼리 직접 만나 맞춘다
 
 실행:
   python scripts/make_splits.py                       # CSV만 생성
@@ -40,7 +40,6 @@ QUOTAS = {
     "차대자전거": 37,
     "차대보행자": 38,
 }
-N_DOUBLE = 30
 
 
 def hash_split(name: str) -> str:
@@ -67,20 +66,9 @@ def sample_diverse(pool: pd.DataFrame, n: int, seed: int) -> pd.DataFrame:
 
 
 def assign_annotators(df: pd.DataFrame, names: list[str], seed: int) -> pd.DataFrame:
-    """앞 N_DOUBLE건은 2명, 나머지는 1명. 1인당 건수가 같아지도록 순서대로 배정."""
+    """영상마다 한 명씩, 섞은 순서대로 돌아가며 배정. 담당자는 annotator_1 열."""
     df = df.sample(frac=1, random_state=seed).reset_index(drop=True)
-    first, second = [], []
-    k = 0
-    for i in range(len(df)):
-        first.append(names[k % len(names)])
-        k += 1
-        if i < N_DOUBLE:
-            second.append(names[k % len(names)])
-            k += 1
-        else:
-            second.append("")
-    df["annotator_1"] = first
-    df["annotator_2"] = second
+    df["annotator_1"] = [names[i % len(names)] for i in range(len(df))]
     return df
 
 
@@ -127,7 +115,7 @@ def main() -> None:
     cols = ["video_name", "split_ours", "label_group", "accident_object_name", "traffic_accident_type",
             "place_name", "place_feature_name", "a_progress_name", "b_progress_name",
             "accident_negligence_rateA", "accident_negligence_rateB",
-            "source_zip", "video_file", "video_size_mb", "annotator_1", "annotator_2"]
+            "source_zip", "video_file", "video_size_mb", "annotator_1"]
     labeling[cols].to_csv(out_dir / "stage2_labeling.csv", index=False, encoding="utf-8-sig")
 
     # 요약 (집계만 출력)
@@ -137,8 +125,7 @@ def main() -> None:
     print(f"  그룹: {labeling['label_group'].value_counts().to_dict()}")
     print(f"  분할: {labeling['split_ours'].value_counts().to_dict()}")
     print(f"  사고유형 종류: {labeling['traffic_accident_type'].nunique()}개")
-    workload = pd.concat([labeling["annotator_1"], labeling["annotator_2"]]).loc[lambda s: s != ""]
-    print(f"  1인당 건수: {workload.value_counts().to_dict()} (중복 {N_DOUBLE}건 포함)")
+    print(f"  1인당 건수: {labeling['annotator_1'].value_counts().to_dict()}")
     print(f"  필요한 원천 zip {labeling['source_zip'].nunique()}개, 영상 합계 {labeling['video_size_mb'].sum():.0f} MB")
 
     if args.extract:
