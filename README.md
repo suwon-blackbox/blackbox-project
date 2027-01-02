@@ -12,7 +12,7 @@
 | 끝난 것 | 데이터 목록, 학습용·시험용 분할, 라벨링 도구, 채점 코드, 실행 뼈대, 캐시 형식 |
 | 하는 중 | AI Hub 영상 받기 |
 | 다음 | 300건 라벨링, 차량 검출, 모델 학습과 비교 |
-| 아직 없는 것 | 전처리 실행 코드, 차량 검출 코드, 학습한 모델 |
+| 아직 없는 것 | 줄인 사진(`frames.npz`)을 만드는 실행 코드, 학습한 모델 |
 
 ### 브랜치 안내
 
@@ -330,6 +330,22 @@ AI Hub에는 내 차 센서값이 없어 0.1초 정답을 만들 수 없다. 대
 python scripts/make_weak_labels.py --extract     # 약한 정답 8,335건 + 점검 목록 50건
 python scripts/eval_stage3_weak.py --baseline straight
 ```
+
+## 5단계: 차량 검출·추적
+
+영상마다 차를 찾고(YOLO) 같은 차끼리 번호를 이어(ByteTrack) `data/cache/aihub/<video_id>/tracks.csv`로 저장한다. GPU와 학습 PC용 설치(`requirements-train.txt`)가 필요하다.
+
+```bash
+python scripts/build_tracks.py --limit 3      # 먼저 3개만 시험
+python scripts/build_tracks.py                # 전체 300건. 중간에 꺼도 이어서 한다
+python scripts/eval_tracks.py --preview 5     # 상대 차를 잘 찾았는지 점검하고, 가장 못한 5건을 영상으로 저장
+```
+
+- 점검의 정답은 AI Hub의 상대 차 상자(`isObjectA`)다. **채점에만 쓰고 모델에는 넣지 않는다**
+- 통과 기준: 충돌 직전 1초 동안, 상대 차 상자가 있는 장면의 80% 이상에서 같은 번호로 찾음
+- 모델(`--model`)이나 사진 크기(`--imgsz`)를 고를 때는 `train` 영상만 본다 (기본값)
+- 이륜차·자전거에 탄 사람은 `pedestrian`으로도 따로 잡힌다. 상대 차를 고를 때 겹치는 것을 걸러야 한다
+- `outputs/tracks_preview/`에는 AI Hub 화면이 들어 있다. 내 PC에서만 보고 외부에 올리지 않는다
 
 ## 실행 뼈대와 평가
 
