@@ -341,10 +341,10 @@ python scripts/build_tracks.py                # 전체 300건. 중간에 꺼도 
 python scripts/eval_tracks.py --preview 5     # 상대 차를 잘 찾았는지 점검하고, 가장 못한 5건을 영상으로 저장
 ```
 
-- 점검의 정답은 AI Hub의 상대 차 상자(`isObjectA`)다. **채점에만 쓰고 모델에는 넣지 않는다**
+- 점검의 정답은 AI Hub의 사고 차량 상자다. 상대가 `isObjectA`인 영상도 `isObjectB`인 영상도 있어서 상자가 있는 쪽을 상대로 본다. **채점에만 쓰고 모델에는 넣지 않는다**
 - 통과 기준: 충돌 직전 1초 동안, 상대 차 상자가 있는 장면의 80% 이상에서 같은 번호로 찾음
 - 모델(`--model`)이나 사진 크기(`--imgsz`)를 고를 때는 `train` 영상만 본다 (기본값)
-- 이륜차·자전거에 탄 사람은 `pedestrian`으로도 따로 잡힌다. 상대 차를 고를 때 겹치는 것을 걸러야 한다
+- 이륜차·자전거에 탄 사람은 `tracks.csv`에 `pedestrian`으로 따로 들어 있다. `src.common.tracks.merge_riders()`로 탈것과 합쳐 쓴다
 - `outputs/tracks_preview/`에는 AI Hub 화면이 들어 있다. 내 PC에서만 보고 외부에 올리지 않는다
 
 ## 실행 뼈대와 평가

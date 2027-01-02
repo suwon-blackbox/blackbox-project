@@ -1,10 +1,11 @@
-"""차량 검출·추적이 사고 상대를 잘 찾았는지 점검한다. 정답은 AI Hub의 상대 차 상자(isObjectA)이고 채점에만 쓴다.
+"""차량 검출·추적이 사고 상대를 잘 찾았는지 점검한다. 정답은 AI Hub의 사고 차량 상자이고 채점에만 쓴다.
 
   python scripts/eval_tracks.py                # train 영상으로 점검 (설정을 고르는 동안에는 test를 보지 않는다)
   python scripts/eval_tracks.py --preview 5    # 가장 못한 5건을 상자를 그린 영상으로 저장 (내 PC에서만 본다)
 
 통과 기준 (docs/plan_c.md 8단계): 상대 차가 충돌까지 같은 번호로 이어짐
   → 충돌 직전 1초 동안, 상대 차 상자가 있는 장면의 80% 이상에서 같은 번호로 찾으면 통과
+AI Hub 상자는 영상에 따라 상대가 A(isObjectA)이기도 B(isObjectB)이기도 하다. 내 차는 화면에 안 나오므로 상자가 있는 쪽을 상대로 본다.
 출력에는 숫자만 나오고, 영상별 결과는 outputs/tracks_eval/ 에 저장한다 (git 제외).
 """
 import argparse
@@ -19,15 +20,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.label_stage2 import build_box_index  # noqa: E402
 from src.common.cache import cache_path, read_meta, read_tracks  # noqa: E402
 from src.common.paths import PROJECT_ROOT, load_paths  # noqa: E402
-from src.common.tracks import match_opponent  # noqa: E402
+from src.common.tracks import match_opponent, merge_riders, opponent_boxes  # noqa: E402
 from src.common.video import open_video  # noqa: E402
 
 COLLISION_T = 5.0      # AI Hub 영상은 사고 시점 앞뒤 5초로 잘려 있다
 PASS_RATIO = 0.8
 
 
-def save_preview(video_path: Path, tracks: pd.DataFrame, opponent: dict[int, np.ndarray], out: Path) -> None:
-    """초록 = 검출한 차와 번호, 빨강 = AI Hub 상대 차."""
+def save_preview(video_path: Path, tracks: pd.DataFrame, opponent: dict[int, np.ndarray], out: Path,
+                 who: str = "A") -> None:
+    """초록 = 검출한 차와 번호, 빨강 = AI Hub 상대 (A 또는 B)."""
     by_frame = {f: g for f, g in tracks.groupby("frame")}
     with open_video(video_path) as v:
         scale = 960 / v.width
@@ -38,7 +40,7 @@ def save_preview(video_path: Path, tracks: pd.DataFrame, opponent: dict[int, np.
             drawn = [(r.x, r.y, r.w, r.h, (0, 200, 0), f"{r.track_id}") for r in by_frame[i].itertuples()] \
                 if i in by_frame else []
             if i in opponent:
-                drawn.append((*opponent[i], (0, 0, 255), "A"))
+                drawn.append((*opponent[i], (0, 0, 255), who))
             for x, y, w, h, color, text in drawn:
                 p = (int(x * scale), int(y * scale))
                 cv2.rectangle(img, p, (int((x + w) * scale), int((y + h) * scale)), color, 2)
@@ -68,16 +70,17 @@ def main() -> None:
 
     rows, opponents = [], {}
     for r in lab.itertuples(index=False):
-        fps = read_meta(folder_of(r.video_name))["fps"]
-        tracks = read_tracks(folder_of(r.video_name))
-        opp = {f: np.array(next(b for b, who in items if who == "A"), float)
-               for f, items in boxes.get(r.video_name, {}).items() if any(who == "A" for _, who in items)}
-        opponents[r.video_name] = opp
+        meta = read_meta(folder_of(r.video_name))
+        fps = meta["fps"]
+        tracks = merge_riders(read_tracks(folder_of(r.video_name)))
+        who, opp = opponent_boxes(boxes.get(r.video_name, {}), meta["n_frames"])
+        opponents[r.video_name] = (who, opp)
         hit = round(COLLISION_T * fps)
         before = match_opponent(tracks, opp, 0, hit)
         last = match_opponent(tracks, opp, hit - round(fps), hit)
-        rows.append({"video_name": r.video_name, "group": r.label_group, "n_boxes": last["n_frames"],
-                     "found_before": before["found"], "found_1s": last["found"], "same_id_1s": last["same_id"],
+        loose = match_opponent(tracks, opp, hit - round(fps), hit, min_iou=0.3)
+        rows.append({"video_name": r.video_name, "group": r.label_group, "opponent": who, "n_boxes": last["n_frames"],
+                     "found_before": before["found"], "found_1s_loose": loose["found"], "found_1s": last["found"], "same_id_1s": last["same_id"],
                      "n_ids_1s": last["n_ids"], "cars_per_frame": len(tracks) / max(1, tracks["frame"].nunique())})
     res = pd.DataFrame(rows)
     res["pass"] = res["same_id_1s"] >= PASS_RATIO
@@ -86,10 +89,15 @@ def main() -> None:
     res.to_csv(out_dir / f"{args.split}.csv", index=False, encoding="utf-8-sig")
 
     ok = res[res["n_boxes"] > 0]
-    print(f"split={args.split}  점검한 영상 {len(ok)}건 (충돌 직전에 AI Hub 상대 차 상자가 없어 뺀 영상 {len(res) - len(ok)}건)")
+    print(f"split={args.split}  점검한 영상 {len(ok)}건 (뺀 영상 {len(res) - len(ok)}건: A·B 상자가 섞이거나 없음 "
+          f"{int(res['opponent'].isna().sum())}, 충돌 직전에 상자 없음 {int((res['opponent'].notna() & (res['n_boxes'] == 0)).sum())})")
+    print(f"  상대가 A인 영상 {int((ok['opponent'] == 'A').sum())}건, B인 영상 {int((ok['opponent'] == 'B').sum())}건")
     if ok.empty:
         return
     print(f"  상대 차를 찾은 비율: 충돌 전 전체 {ok['found_before'].mean():.1%}, 충돌 직전 1초 {ok['found_1s'].mean():.1%}")
+    print(f"    느슨하게 비교하면 (상자가 30% 이상 겹침): 충돌 직전 1초 {ok['found_1s_loose'].mean():.1%}")
+    print(f"  영상별로: 80% 이상 찾음 {int((ok['found_1s'] >= 0.8).sum())}건, 일부만 {int(ok['found_1s'].between(0.2, 0.8, inclusive='left').sum())}건, "
+          f"거의 못 찾음(20% 미만) {int((ok['found_1s'] < 0.2).sum())}건")
     print(f"  충돌 직전 1초를 같은 번호로 이어간 비율: {ok['same_id_1s'].mean():.1%}")
     print(f"  통과 {int(ok['pass'].sum())}/{len(ok)}건 ({ok['pass'].mean():.1%})")
     for group, g in ok.groupby("group"):
@@ -102,9 +110,10 @@ def main() -> None:
         prev_dir = PROJECT_ROOT / "outputs" / "tracks_preview"
         prev_dir.mkdir(parents=True, exist_ok=True)
         for name in names:
-            save_preview(paths["raw_dir"] / "stage2_labeling" / f"{name}.mp4", read_tracks(folder_of(name)),
-                         opponents[name], prev_dir / f"{name}.mp4")
-        print(f"  가장 못한 {len(names)}건 영상 → {prev_dir}  (초록 = 찾은 차, 빨강 = AI Hub 상대 차. 외부에 올리지 않는다)")
+            who, opp = opponents[name]
+            save_preview(paths["raw_dir"] / "stage2_labeling" / f"{name}.mp4", merge_riders(read_tracks(folder_of(name))),
+                         opp, prev_dir / f"{name}.mp4", who)
+        print(f"  가장 못한 {len(names)}건 영상 → {prev_dir}  (초록 = 찾은 차, 빨강 = AI Hub 상대. 외부에 올리지 않는다)")
 
 
 if __name__ == "__main__":

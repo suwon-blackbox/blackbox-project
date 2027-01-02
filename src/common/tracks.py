@@ -28,9 +28,47 @@ def iou(boxes: np.ndarray, box: np.ndarray) -> np.ndarray:
     return inter / (boxes[:, 2] * boxes[:, 3] + box[2] * box[3] - inter)
 
 
+def merge_riders(tracks: pd.DataFrame, min_inside: float = 0.3) -> pd.DataFrame:
+    """이륜차·자전거와 거기 탄 사람을 상자 하나로 합친다 (번호와 cls는 탈것을 따른다).
+
+    YOLO는 사람과 탈것을 따로 잡지만 AI Hub 상자는 함께 감싼다. 사람 상자의 min_inside 이상이 탈것과 겹치면 탄 것으로 본다.
+    """
+    bikes = tracks[tracks["cls"].isin(["two_wheeler", "bicycle"])]
+    people = {f: g for f, g in tracks[tracks["cls"] == "pedestrian"].groupby("frame")}
+    out, riders = tracks.copy(), []
+    for i, b in bikes.iterrows():
+        g = people.get(b["frame"])
+        if g is None:
+            continue
+        p, bike = g[["x", "y", "w", "h"]].to_numpy(float), b[["x", "y", "w", "h"]].to_numpy(float)
+        lt, rb = np.maximum(p[:, :2], bike[:2]), np.minimum(p[:, :2] + p[:, 2:], bike[:2] + bike[2:])
+        inside = np.prod(np.clip(rb - lt, 0, None), axis=1) / (p[:, 2] * p[:, 3])
+        j = int(inside.argmax())
+        if inside[j] < min_inside or g.index[j] in riders:
+            continue
+        riders.append(g.index[j])
+        x1, y1 = np.minimum(p[j, :2], bike[:2])
+        x2, y2 = np.maximum(p[j, :2] + p[j, 2:], bike[:2] + bike[2:])
+        out.loc[i, ["x", "y", "w", "h"]] = [x1, y1, x2 - x1, y2 - y1]
+    return out.drop(index=riders).reset_index(drop=True)
+
+
+def opponent_boxes(items: dict[int, list], n_frames: int) -> tuple[str | None, dict[int, np.ndarray]]:
+    """AI Hub 상자 {프레임: [(상자, 'A'|'B')]} → (상대가 A인지 B인지, {프레임: 상자}).
+
+    내 차는 화면에 안 나오므로 상자가 있는 쪽이 상대다. 1인칭이어도 상대가 B인 영상이 절반 가까이 된다.
+    A와 B가 다 있으면 누가 상대인지 알 수 없어 (None, {}). 영상 길이를 넘는 잘못된 프레임 번호는 버린다.
+    """
+    valid = {f: bs for f, bs in items.items() if 0 <= f < n_frames}
+    who = {w for bs in valid.values() for _, w in bs}
+    if len(who) != 1:
+        return None, {}
+    return who.pop(), {f: np.array(bs[0][0], float) for f, bs in valid.items()}
+
+
 def match_opponent(tracks: pd.DataFrame, boxes: dict[int, np.ndarray], first: int, last: int,
                    min_iou: float = 0.5) -> dict:
-    """AI Hub가 표시한 상대 차(isObjectA)를 검출이 찾았는지, 같은 번호로 이어졌는지 잰다 (채점용, 모델에 넣지 않는다).
+    """AI Hub가 표시한 상대를 검출이 찾았는지, 같은 번호로 이어졌는지 잰다 (채점용, 모델에 넣지 않는다).
 
     boxes: 프레임 번호(0부터) → 상대 차 상자. first~last 프레임만 본다.
     found: 상대 차 상자가 있는 프레임 중 찾은 비율. same_id: 그중 가장 오래 이어진 번호 하나가 차지한 비율
